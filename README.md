@@ -2,6 +2,19 @@
 
 A mood journaling app for Android that associates notes with locations and optional images, viewable on a map and a list.
 
+## Table of Contents
+- [Features](#features)
+- [Screenshots](#screenshots)
+- [Tech Stack & Dependencies](#tech-stack--dependencies)
+- [System Requirements](#system-requirements)
+- [Setup & Installation](#setup--installation)
+- [Usage](#usage)
+- [Known Issues/Limitations](#known-issueslimitations)
+- [Troubleshooting](#troubleshooting)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+- [License](#license)
+
 ## Features
 
 - **Map View:** See all your mood notes as pins on a Google Map
@@ -18,6 +31,8 @@ A mood journaling app for Android that associates notes with locations and optio
 ![List View](screenshots/list_view.png)
 ![Add/Edit Note](screenshots/add_edit_note.png)
 
+*Note: These are placeholder images. Actual screenshots will be added soon.*
+
 ## Tech Stack & Dependencies
 
 - **Language:** Java
@@ -30,6 +45,14 @@ A mood journaling app for Android that associates notes with locations and optio
 - **UI Components:**
   - AndroidX AppCompat
   - Material Components
+
+## System Requirements
+
+- Android 6.0 (Marshmallow, API level 23) or higher
+- Google Play Services installed
+- Minimum 50MB of free storage space
+- Device with GPS capability for location features
+- Camera (optional, for image capture)
 
 ## Setup & Installation
 
@@ -94,9 +117,28 @@ A mood journaling app for Android that associates notes with locations and optio
 - The Google Maps API key is currently hardcoded in AndroidManifest.xml. For production use, please follow the setup instructions to secure your API key.
 - Storage permissions are requested for image handling but may need updates for newer Android versions.
 
+## Troubleshooting
+
+- **Map Not Loading**: Ensure you've correctly configured your Google Maps API key and that it has the necessary permissions enabled (Maps SDK for Android).
+- **Location Not Working**: Check if location permissions are granted and GPS is enabled on the device.
+- **Images Not Saving**: Verify storage permissions are granted for Android 11+ (R) devices.
+- **App Crashes on Startup**: Ensure Google Play Services is updated on your device.
+
+## Roadmap
+
+Future improvements planned for MapMood:
+
+- Mood categorization and filtering
+- Cloud synchronization for notes
+- Custom map styles based on mood
+- Sharing capabilities for mood notes
+- Statistics and mood trends visualization
+- Dark mode support
+- Offline maps support
+
 ## Contributing
 
-Contributions are welcome! Please feel free to submit a Pull Request.
+Contributions are welcome! Please feel free to submit a Pull Request. For details, see the [CONTRIBUTING.md](DOCS/CONTRIBUTING.md) document.
 
 ## License
 
