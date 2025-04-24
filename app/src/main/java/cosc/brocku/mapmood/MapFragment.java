@@ -12,6 +12,8 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.location.Location;
 import android.location.LocationManager;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Looper;
 import android.provider.Settings;
@@ -25,6 +27,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
 import com.google.android.gms.location.FusedLocationProviderClient;
@@ -42,6 +45,7 @@ import com.google.android.gms.maps.model.LatLngBounds;
 import com.google.android.gms.maps.model.Marker;
 import com.google.android.gms.maps.model.MarkerOptions;
 import com.google.android.libraries.places.api.Places;
+import com.google.android.material.snackbar.Snackbar;
 
 import java.util.List;
 
@@ -82,7 +86,7 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
     /**
      * Permission request code for location services.
      */
-    private final int PERMISSION_ID = 69;
+    private static final int PERMISSION_LOCATION_REQUEST_CODE = 100;
 
     /**
      * FusedLocationProviderClient used for retrieving the device's location.
@@ -108,6 +112,11 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
      * A helper for interacting with the database containing MoodNotes.
      */
     private MoodNoteDBHelper moodNoteDBHelper;
+    
+    /**
+     * Root view for displaying Snackbars
+     */
+    private View rootView;
 
     @Nullable
     @Override
@@ -127,9 +136,12 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        
+        // Store root view for Snackbars
+        rootView = view;
 
         // Initialize fused location client
-        mFusedLocationClient = LocationServices.getFusedLocationProviderClient(getActivity());
+        mFusedLocationClient = LocationServices.getFusedLocationProviderClient(requireActivity());
 
         // Initialize the map fragment and set the OnMapReadyCallback
         SupportMapFragment mapFragment = (SupportMapFragment) getChildFragmentManager().findFragmentById(R.id.google_map);
@@ -139,11 +151,11 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
 
         // Initialize Places API using the API key retrieved from metadata
         try {
-            ApplicationInfo ai = getActivity().getPackageManager().getApplicationInfo(getActivity().getPackageName(), PackageManager.GET_META_DATA);
+            ApplicationInfo ai = requireActivity().getPackageManager().getApplicationInfo(requireActivity().getPackageName(), PackageManager.GET_META_DATA);
             Object value = ai.metaData.get("com.google.android.geo.API_KEY");
             String apiKey = value.toString();
             if (!Places.isInitialized()) {
-                Places.initialize(getActivity().getApplicationContext(), apiKey);
+                Places.initialize(requireActivity().getApplicationContext(), apiKey);
             }
         } catch (PackageManager.NameNotFoundException e) {
             e.printStackTrace();
@@ -160,7 +172,7 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
                             if (moodNote != null && mMap != null) {
                                 // Add the new MoodNote marker to the map
                                 addMoodNoteMarker(moodNote);
-                                Toast.makeText(getContext(), "MoodNote added successfully", Toast.LENGTH_SHORT).show();
+                                showToast("MoodNote added successfully");
                             }
                         }
                     }
@@ -176,22 +188,20 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
     @Override
     public void onMapReady(@NonNull GoogleMap googleMap) {
         mMap = googleMap;
-        moodNoteDBHelper = new MoodNoteDBHelper(this.getContext());
+        moodNoteDBHelper = new MoodNoteDBHelper(requireContext());
         mMap.setOnMarkerClickListener(this);
         mMap.setOnMapClickListener(this);
 
         // If permissions are granted, enable the location layer on the map.
-        if (ActivityCompat.checkSelfPermission(getContext(), Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-                ActivityCompat.checkSelfPermission(getContext(), Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) {
-            mMap.setMyLocationEnabled(true);
+        if (hasLocationPermissions()) {
+            enableMyLocation();
         } else {
             // Request the necessary location permissions if they have not been granted.
-            requestPermissions();
+            requestLocationPermissions();
         }
 
         // Initialize location fetching to center map and load markers
         getLastLocation();
-        centerMapOnCurrentLocation();
     }
 
     /**
@@ -205,15 +215,51 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
     }
 
     /**
+     * Enables the "My Location" layer on the map if permissions are granted.
+     */
+    @SuppressLint("MissingPermission")
+    private void enableMyLocation() {
+        if (mMap != null && hasLocationPermissions()) {
+            mMap.setMyLocationEnabled(true);
+            centerMapOnCurrentLocation();
+        }
+    }
+
+    /**
+     * Checks if the app has location permissions.
+     *
+     * @return true if location permissions are granted, false otherwise.
+     */
+    private boolean hasLocationPermissions() {
+        return ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_FINE_LOCATION) == 
+               PackageManager.PERMISSION_GRANTED || 
+               ContextCompat.checkSelfPermission(requireContext(), Manifest.permission.ACCESS_COARSE_LOCATION) == 
+               PackageManager.PERMISSION_GRANTED;
+    }
+
+    /**
+     * Requests location permissions.
+     */
+    private void requestLocationPermissions() {
+        requestPermissions(
+                new String[]{
+                        Manifest.permission.ACCESS_FINE_LOCATION,
+                        Manifest.permission.ACCESS_COARSE_LOCATION
+                },
+                PERMISSION_LOCATION_REQUEST_CODE
+        );
+    }
+
+    /**
      * Retrieves the last known location of the device. If no location is found,
      * it requests a new location update. Once the current location is determined,
      * it updates the map.
      */
     @SuppressLint("MissingPermission")
     private void getLastLocation() {
-        if (checkPermissions()) {
+        if (hasLocationPermissions()) {
             if (isLocationEnabled()) {
-                mFusedLocationClient.getLastLocation().addOnCompleteListener(getActivity(), task -> {
+                mFusedLocationClient.getLastLocation().addOnCompleteListener(requireActivity(), task -> {
                     Location location = task.getResult();
                     if (location == null) {
                         requestNewLocationData();
@@ -224,13 +270,35 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
                     }
                 });
             } else {
-                Toast.makeText(getContext(), "Turn on location", Toast.LENGTH_LONG).show();
-                Intent intent = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS);
-                startActivity(intent);
+                showLocationServicesSnackbar();
             }
         } else {
-            requestPermissions();
+            requestLocationPermissions();
         }
+    }
+
+    /**
+     * Shows a snackbar asking the user to enable location services.
+     */
+    private void showLocationServicesSnackbar() {
+        Snackbar.make(rootView, "Location services are disabled. Please enable them.", Snackbar.LENGTH_LONG)
+                .setAction("Settings", v -> {
+                    Intent intent = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+                    startActivity(intent);
+                }).show();
+    }
+
+    /**
+     * Shows a snackbar for permission denied with option to open settings.
+     */
+    private void showPermissionDeniedSnackbar() {
+        Snackbar.make(rootView, "Location permission denied. Map functionality will be limited.", Snackbar.LENGTH_LONG)
+                .setAction("Settings", v -> {
+                    Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                    Uri uri = Uri.fromParts("package", requireActivity().getPackageName(), null);
+                    intent.setData(uri);
+                    startActivity(intent);
+                }).show();
     }
 
     /**
@@ -238,6 +306,11 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
      */
     @SuppressLint("MissingPermission")
     private void requestNewLocationData() {
+        if (!hasLocationPermissions()) {
+            requestLocationPermissions();
+            return;
+        }
+        
         LocationRequest mLocationRequest = LocationRequest.create();
         mLocationRequest.setPriority(LocationRequest.PRIORITY_HIGH_ACCURACY);
         mLocationRequest.setInterval(0);
@@ -251,244 +324,274 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
         );
     }
 
-    /**
-     * Callback that is triggered when a new location is available.
-     */
     private final LocationCallback mLocationCallback = new LocationCallback() {
         @Override
         public void onLocationResult(@NonNull LocationResult locationResult) {
-            Location mLastLocation = locationResult.getLastLocation();
-            if (mLastLocation != null) {
-                currentLocation = new LatLng(mLastLocation.getLatitude(), mLastLocation.getLongitude());
+            Location lastLocation = locationResult.getLastLocation();
+            if (lastLocation != null) {
+                currentLocation = new LatLng(lastLocation.getLatitude(), lastLocation.getLongitude());
                 updateMapLocation();
                 loadNotesToPins();
             } else {
-                Toast.makeText(getContext(), "Unable to retrieve location", Toast.LENGTH_SHORT).show();
+                showToast("Could not get location");
             }
         }
     };
 
     /**
-     * Updates the camera position on the map to focus on the current location.
+     * Updates the map to display the current location.
      */
     private void updateMapLocation() {
         if (mMap != null && currentLocation != null) {
-            mMap.animateCamera(CameraUpdateFactory.newLatLngZoom(currentLocation, 16f));
+            mMap.moveCamera(CameraUpdateFactory.newLatLngZoom(currentLocation, 15f));
         }
     }
 
     /**
-     * Loads all MoodNotes from the database and displays them as markers on the map.
-     * Also adjusts the camera view to encompass all markers and the current location.
+     * Loads MoodNote entries from the database and displays them as pins on the map.
      */
     public void loadNotesToPins() {
-        if (mMap == null) return;
-
-        mMap.clear();
-        List<MoodNote> moodNotes = moodNoteDBHelper.getAllMoodNotes();
-
-        if (moodNotes.isEmpty()) {
-            // No notes to display.
+        if (mMap == null || moodNoteDBHelper == null) {
             return;
         }
 
-        LatLngBounds.Builder boundsBuilder = new LatLngBounds.Builder();
+        mMap.clear();
 
+        List<MoodNote> moodNotes = moodNoteDBHelper.getAllMoodNotes();
+        if (moodNotes.isEmpty()) {
+            return;
+        }
+
+        // Add each MoodNote as a marker on the map
         for (MoodNote moodNote : moodNotes) {
-            double latitude = moodNote.getLatitude();
-            double longitude = moodNote.getLongitude();
-
-            if (!isValidCoordinate(latitude, longitude)) {
-                continue;
-            }
-
-            LatLng latLng = new LatLng(latitude, longitude);
-            MarkerOptions markerOptions = new MarkerOptions()
-                    .title(moodNote.getTitle())
-                    .position(latLng);
-
-            String pathToImage = moodNote.getPathToImage();
-            if (pathToImage != null && !pathToImage.isEmpty()) {
-                Bitmap icon = BitmapFactory.decodeFile(pathToImage);
-                if (icon != null) {
-                    icon = Bitmap.createScaledBitmap(icon, 100, 100, true);
-                    markerOptions.icon(BitmapDescriptorFactory.fromBitmap(icon));
-                }
-            }
-
-            mMap.addMarker(markerOptions);
-            boundsBuilder.include(latLng);
+            addMoodNoteMarker(moodNote);
         }
 
-        if (currentLocation != null) {
-            boundsBuilder.include(currentLocation);
-        }
-
-        try {
-            int padding = 100;
-            LatLngBounds bounds = boundsBuilder.build();
-            mMap.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, padding));
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
+        // Adjust the camera to include all markers
+        adjustCameraToIncludeAllMarkers();
     }
 
     /**
-     * Checks if the given latitude and longitude are valid geographic coordinates.
+     * Checks if a coordinate is valid (not NaN or infinite).
      *
-     * @param latitude  Latitude value to validate.
-     * @param longitude Longitude value to validate.
-     * @return {@code true} if the coordinates are valid; {@code false} otherwise.
+     * @param latitude  The latitude to check.
+     * @param longitude The longitude to check.
+     * @return true if the coordinate is valid; false otherwise.
      */
     private boolean isValidCoordinate(double latitude, double longitude) {
-        return latitude >= -90 && latitude <= 90 && longitude >= -180 && longitude <= 180;
+        return !(Double.isNaN(latitude) || Double.isNaN(longitude) ||
+                Double.isInfinite(latitude) || Double.isInfinite(longitude));
     }
 
     /**
-     * Checks if the location services (GPS or network) are enabled on the device.
+     * Checks if location services are enabled on the device.
      *
-     * @return {@code true} if location services are enabled; {@code false} otherwise.
+     * @return true if location services are enabled; false otherwise.
      */
     private boolean isLocationEnabled() {
-        LocationManager locationManager = (LocationManager) getActivity().getSystemService(Context.LOCATION_SERVICE);
+        LocationManager locationManager = (LocationManager) requireActivity().getSystemService(Context.LOCATION_SERVICE);
         return locationManager != null &&
                 (locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER) ||
                         locationManager.isProviderEnabled(LocationManager.NETWORK_PROVIDER));
     }
 
     /**
-     * Checks if the required location permissions have been granted to the application.
-     *
-     * @return {@code true} if permissions are granted; {@code false} otherwise.
-     */
-    private boolean checkPermissions() {
-        return ActivityCompat.checkSelfPermission(getContext(), Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED &&
-                ActivityCompat.checkSelfPermission(getContext(), Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
-    }
-
-    /**
-     * Requests location permissions if they have not yet been granted.
-     */
-    private void requestPermissions() {
-        requestPermissions(
-                new String[]{Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION},
-                PERMISSION_ID
-        );
-    }
-
-    /**
-     * Handles the result of a permission request. If granted, triggers a location fetch again.
+     * Handles the result of permission requests.
      *
      * @param requestCode  The request code passed in requestPermissions().
      * @param permissions  The requested permissions.
-     * @param grantResults The grant results for the requested permissions.
+     * @param grantResults The grant results for the corresponding permissions.
      */
     @Override
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
                                            @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == PERMISSION_ID) {
-            // If location permissions have been granted, get the location.
-            if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+        
+        if (requestCode == PERMISSION_LOCATION_REQUEST_CODE) {
+            // Check if any permission was granted
+            boolean granted = false;
+            
+            for (int grantResult : grantResults) {
+                if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                    granted = true;
+                    break;
+                }
+            }
+            
+            if (granted) {
+                // Permission was granted. Enable location features
+                enableMyLocation();
                 getLastLocation();
             } else {
-                Toast.makeText(getContext(), "Permission denied", Toast.LENGTH_SHORT).show();
+                // Permission was denied. Show user info about limited functionality
+                showPermissionDeniedSnackbar();
             }
         }
     }
 
     /**
-     * Adds a new MoodNote marker to the map. Also adjusts the camera to ensure the new marker is visible.
+     * Adds a MoodNote marker to the map.
      *
-     * @param moodNote The MoodNote to be represented as a marker on the map.
+     * @param moodNote The MoodNote to add as a marker.
      */
     private void addMoodNoteMarker(MoodNote moodNote) {
-        LatLng position = new LatLng(moodNote.getLatitude(), moodNote.getLongitude());
+        if (mMap == null || moodNote == null) {
+            return;
+        }
 
-        MarkerOptions options = new MarkerOptions()
-                .title(moodNote.getTitle())
+        double lat = moodNote.getLatitude();
+        double lng = moodNote.getLongitude();
+
+        if (!isValidCoordinate(lat, lng)) {
+            showToast("Invalid coordinates for MoodNote: " + moodNote.getTitle());
+            return;
+        }
+
+        // Create marker position
+        LatLng position = new LatLng(lat, lng);
+
+        // Create marker with optional custom icon if the MoodNote has an image
+        MarkerOptions markerOptions = new MarkerOptions()
                 .position(position)
+                .title(moodNote.getTitle())
                 .snippet(moodNote.getContent());
 
+        // If the MoodNote has an image, use it as the marker icon
         if (moodNote.getPathToImage() != null && !moodNote.getPathToImage().isEmpty()) {
-            Bitmap icon = BitmapFactory.decodeFile(moodNote.getPathToImage());
-            if (icon != null) {
-                icon = Bitmap.createScaledBitmap(icon, 125, 125, true);
-                options.icon(BitmapDescriptorFactory.fromBitmap(icon));
+            Bitmap bitmap = BitmapFactory.decodeFile(moodNote.getPathToImage());
+            if (bitmap != null) {
+                // Scale the bitmap to 100dp x 100dp for marker icon
+                bitmap = Bitmap.createScaledBitmap(bitmap, 100, 100, true);
+                markerOptions.icon(BitmapDescriptorFactory.fromBitmap(bitmap));
             }
         }
-        mMap.addMarker(options);
-        adjustCameraToIncludeAllMarkers();
+
+        // Add the marker and store the MoodNote ID in the marker's tag
+        Marker marker = mMap.addMarker(markerOptions);
+        if (marker != null) {
+            marker.setTag(moodNote.getId());
+        }
     }
 
     /**
-     * Adjusts the map's camera to include all MoodNote markers currently on the map.
+     * Adjusts the camera to include all markers on the map.
      */
     private void adjustCameraToIncludeAllMarkers() {
-        List<MoodNote> moodNotes = moodNoteDBHelper.getAllMoodNotes();
-        if (moodNotes.isEmpty()) return;
-
-        LatLngBounds.Builder builder = new LatLngBounds.Builder();
-        for (MoodNote moodNote : moodNotes) {
-            builder.include(new LatLng(moodNote.getLatitude(), moodNote.getLongitude()));
+        // If there's no map, return
+        if (mMap == null) {
+            return;
         }
+
+        // Get all MoodNotes to build camera bounds
+        List<MoodNote> moodNotes = moodNoteDBHelper.getAllMoodNotes();
+        if (moodNotes.isEmpty()) {
+            centerMapOnCurrentLocation();
+            return;
+        }
+
+        // Create a LatLngBounds.Builder to include all markers
+        LatLngBounds.Builder builder = new LatLngBounds.Builder();
+        boolean hasValidCoordinates = false;
+
+        // Add each MoodNote's position to the bounds
+        for (MoodNote note : moodNotes) {
+            double lat = note.getLatitude();
+            double lng = note.getLongitude();
+            
+            if (isValidCoordinate(lat, lng)) {
+                builder.include(new LatLng(lat, lng));
+                hasValidCoordinates = true;
+            }
+        }
+
+        // Include current location in bounds if available
         if (currentLocation != null) {
             builder.include(currentLocation);
+            hasValidCoordinates = true;
         }
 
-        try {
-            int padding = 100; // offset from edges of the map in pixels
-            LatLngBounds bounds = builder.build();
-            mMap.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, padding));
-        } catch (Exception e) {
-            throw new RuntimeException(e);
+        // If there are valid coordinates, adjust the camera
+        if (hasValidCoordinates) {
+            try {
+                // Create bounds with all coordinates
+                LatLngBounds bounds = builder.build();
+                // Adjust the camera with padding (100dp) and animate the change
+                mMap.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 100));
+            } catch (Exception e) {
+                // If bounds calculation fails, center on current location instead
+                centerMapOnCurrentLocation();
+            }
+        } else {
+            // If there are no valid coordinates, center on current location
+            centerMapOnCurrentLocation();
         }
     }
 
     /**
-     * Centers the map on the current location if available.
-     * If the current location is not known, attempts to retrieve it.
+     * Centers the map on the current location.
      */
     private void centerMapOnCurrentLocation() {
-        if (currentLocation != null && mMap != null) {
-            mMap.animateCamera(CameraUpdateFactory.newLatLngZoom(currentLocation, 16f));
-        } else {
-            getLastLocation();
+        if (mMap != null && currentLocation != null) {
+            mMap.moveCamera(CameraUpdateFactory.newLatLngZoom(currentLocation, 15f));
+        } else if (mMap != null) {
+            // If current location is not available, zoom out to show a larger area
+            LatLng defaultLocation = new LatLng(43.0, -79.0); // Default to St. Catharines area
+            mMap.moveCamera(CameraUpdateFactory.newLatLngZoom(defaultLocation, 10f));
         }
     }
 
     /**
-     * Called when the user taps on the map. Opens the AddEditMoodNote activity to create a new MoodNote at that location.
+     * Handles clicks on the map.
+     * Opens AddEditMoodNote activity to create a new MoodNote at the clicked location.
      *
-     * @param latLng The coordinates of the map tap.
+     * @param latLng The LatLng of the clicked location.
      */
     @Override
     public void onMapClick(@NonNull LatLng latLng) {
-        Intent addEditIntent = new Intent(getContext(), AddEditMoodNote.class);
-        addEditIntent.putExtra("Latitude", latLng.latitude);
-        addEditIntent.putExtra("Longitude", latLng.longitude);
-        addEditMoodNoteLauncher.launch(addEditIntent);
+        // When a user clicks on the map, open the AddEditMoodNote activity to add a new MoodNote
+        Intent intent = new Intent(getActivity(), AddEditMoodNote.class);
+        intent.putExtra("Latitude", latLng.latitude);
+        intent.putExtra("Longitude", latLng.longitude);
+        addEditMoodNoteLauncher.launch(intent);
     }
 
     /**
-     * Called when the user taps on a marker. Opens the AddEditMoodNote activity to edit the selected MoodNote.
+     * Handles clicks on map markers.
+     * Opens AddEditMoodNote activity to edit the MoodNote associated with the clicked marker.
      *
      * @param marker The marker that was clicked.
-     * @return false to indicate that the default behavior (showing info window) should occur.
+     * @return true if the click was handled; false to allow default behavior.
      */
     @Override
     public boolean onMarkerClick(@NonNull Marker marker) {
-        String latitude = String.valueOf(marker.getPosition().latitude);
-        String longitude = String.valueOf(marker.getPosition().longitude);
+        // Get the MoodNote ID from the marker's tag
+        if (marker.getTag() == null) {
+            return false;
+        }
 
-        // Retrieve the MoodNote associated with the marker's title and position
-        MoodNote moodNote = moodNoteDBHelper.getMoodNoteByTitle(marker.getTitle(), latitude, longitude);
+        // Retrieve the MoodNote from the database
+        int moodNoteId = (int) marker.getTag();
+        MoodNote moodNote = moodNoteDBHelper.getMoodNoteById(moodNoteId);
 
-        // Launch AddEditMoodNote activity with the existing MoodNote for editing
-        Intent addEditIntent = new Intent(getContext(), AddEditMoodNote.class);
-        addEditIntent.putExtra("MoodNote", moodNote);
-        addEditMoodNoteLauncher.launch(addEditIntent);
+        if (moodNote != null) {
+            // Open the AddEditMoodNote activity to edit the MoodNote
+            Intent intent = new Intent(getActivity(), AddEditMoodNote.class);
+            intent.putExtra("MoodNote", moodNote);
+            addEditMoodNoteLauncher.launch(intent);
+            return true;
+        }
+
         return false;
     }
-
+    
+    /**
+     * Shows a toast message.
+     *
+     * @param message The message to display.
+     */
+    private void showToast(String message) {
+        Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show();
+    }
 }
+
+

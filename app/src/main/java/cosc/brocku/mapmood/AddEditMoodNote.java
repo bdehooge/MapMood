@@ -17,6 +17,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.MediaStore;
+import android.provider.Settings;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
@@ -29,6 +30,10 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
+
+import com.google.android.material.snackbar.Snackbar;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -54,9 +59,19 @@ public class AddEditMoodNote extends AppCompatActivity {
     private static final int REQUEST_PICK_PHOTO = 2;
 
     /**
-     * Request code for permission requests.
+     * Request code for location permissions.
      */
-    private static final int REQUEST_CODE_PERMISSIONS = 1001;
+    private static final int REQUEST_LOCATION_PERMISSION = 1001;
+
+    /**
+     * Request code for storage permissions.
+     */
+    private static final int REQUEST_STORAGE_PERMISSION = 1002;
+
+    /**
+     * Request code for camera permission.
+     */
+    private static final int REQUEST_CAMERA_PERMISSION = 1003;
 
     // Variables to store the mood note
 
@@ -112,6 +127,9 @@ public class AddEditMoodNote extends AppCompatActivity {
      */
     private MoodNoteDBHelper moodNoteDBHelper;
 
+    // Root view for displaying Snackbars
+    private View rootView;
+
     /**
      * Initializes the activity, sets up the UI components, and handles intent data for adding or editing a MoodNote.
      *
@@ -139,6 +157,7 @@ public class AddEditMoodNote extends AppCompatActivity {
         Button addSaveButton = findViewById(R.id.addSaveMoodNoteButton);
         Button cancelButton = findViewById(R.id.cancelMoodNoteButton);
         imagePreview = findViewById(R.id.picturePreviewImageView);
+        rootView = findViewById(android.R.id.content);
 
         moodNoteDBHelper = new MoodNoteDBHelper(this);
 
@@ -179,8 +198,8 @@ public class AddEditMoodNote extends AppCompatActivity {
             currentLatitude = latitude;
             currentLongitude = longitude;
         } else if (moodNoteParcel == null) {
-            // No coordinates passed; fetch current location
-            getCurrentLocation();
+            // No coordinates passed; fetch current location if permissions allow
+            checkLocationPermissionsAndGetLocation();
         }
 
         // Set onClick listeners for buttons
@@ -221,7 +240,7 @@ public class AddEditMoodNote extends AppCompatActivity {
                         imagePreviewBitmap = BitmapFactory.decodeStream(imageStream);
                         imagePreview.setImageBitmap(imagePreviewBitmap);
                     } catch (IOException e) {
-                        Toast.makeText(this, "Failed to load image.", Toast.LENGTH_SHORT).show();
+                        showToast("Failed to load image.");
                         e.printStackTrace();
                     }
                 }
@@ -240,26 +259,39 @@ public class AddEditMoodNote extends AppCompatActivity {
     public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
 
-        // Check if the request code matches the permissions request code
-        if (requestCode == REQUEST_CODE_PERMISSIONS) {
-            if (grantResults.length > 0) {
-                boolean readExternalStorageGranted = false;
-                boolean readMediaImagesGranted = false;
+        if (grantResults.length == 0) {
+            showSnackbar("Permission request was cancelled");
+            return;
+        }
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    readMediaImagesGranted = grantResults[0] == PackageManager.PERMISSION_GRANTED;
-                } else {
-                    readExternalStorageGranted = grantResults[0] == PackageManager.PERMISSION_GRANTED;
-                }
-
-                if (readExternalStorageGranted || readMediaImagesGranted) {
+        switch (requestCode) {
+            case REQUEST_STORAGE_PERMISSION:
+                if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                     // Permission granted, proceed with selecting an image
                     openGallery();
                 } else {
                     // Permission denied, inform the user
-                    Toast.makeText(this, "Permission denied! Cannot access gallery.", Toast.LENGTH_SHORT).show();
+                    showPermissionDeniedMessage("storage", "Cannot access gallery");
                 }
-            }
+                break;
+            case REQUEST_LOCATION_PERMISSION:
+                if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                    // Permission granted, proceed with location
+                    getCurrentLocation();
+                } else {
+                    // Permission denied, inform the user
+                    showPermissionDeniedMessage("location", "Cannot access your location");
+                }
+                break;
+            case REQUEST_CAMERA_PERMISSION:
+                if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+                    // Permission granted, proceed with camera
+                    openCamera();
+                } else {
+                    // Permission denied, inform the user
+                    showPermissionDeniedMessage("camera", "Cannot access camera");
+                }
+                break;
         }
     }
 
@@ -287,6 +319,7 @@ public class AddEditMoodNote extends AppCompatActivity {
         if (bitmapImage == null) {
             return null;
         }
+        
         // Get the image file
         File imageFile = getImageFile();
         FileOutputStream fos = null;
@@ -295,7 +328,7 @@ public class AddEditMoodNote extends AppCompatActivity {
             fos = new FileOutputStream(imageFile);
             bitmapImage.compress(Bitmap.CompressFormat.JPEG, 100, fos);
         } catch (Exception e) {
-            Toast.makeText(this, "Failed to save image.", Toast.LENGTH_SHORT).show();
+            showToast("Failed to save image.");
             e.printStackTrace();
             return null;
         } finally {
@@ -304,7 +337,7 @@ public class AddEditMoodNote extends AppCompatActivity {
                     fos.close();
                 }
             } catch (IOException e) {
-                Toast.makeText(this, "Failed to close image file.", Toast.LENGTH_SHORT).show();
+                showToast("Failed to close image file.");
                 e.printStackTrace();
             }
         }
@@ -337,7 +370,7 @@ public class AddEditMoodNote extends AppCompatActivity {
         // Check if all the required fields are filled
         if (title.isEmpty() || content.isEmpty() || currentLatitude == null || currentLongitude == null) {
             // Show a toast message to the user
-            Toast.makeText(this, "All fields are required", Toast.LENGTH_SHORT).show();
+            showToast("All fields are required");
             return;
         }
 
@@ -351,10 +384,10 @@ public class AddEditMoodNote extends AppCompatActivity {
         moodNoteDBHelper = new MoodNoteDBHelper(this);
         if (moodNoteId == -1) {
             moodNoteDBHelper.insertMoodNote(moodNote);
-            Toast.makeText(this, "MoodNote added successfully!", Toast.LENGTH_SHORT).show();
+            showToast("MoodNote added successfully!");
         } else {
             moodNoteDBHelper.updateMoodNote(moodNote);
-            Toast.makeText(this, "MoodNote updated successfully!", Toast.LENGTH_SHORT).show();
+            showToast("MoodNote updated successfully!");
         }
 
         // Return the MoodNote to the calling activity (optional)
@@ -368,20 +401,61 @@ public class AddEditMoodNote extends AppCompatActivity {
     // LOCATION
 
     /**
+     * Checks for location permissions and gets location if granted, otherwise requests permissions.
+     */
+    private void checkLocationPermissionsAndGetLocation() {
+        if (hasLocationPermissions()) {
+            getCurrentLocation();
+        } else {
+            requestLocationPermissions();
+        }
+    }
+
+    /**
+     * Checks if location permissions are granted.
+     *
+     * @return true if location permissions are granted, false otherwise.
+     */
+    private boolean hasLocationPermissions() {
+        return ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == 
+               PackageManager.PERMISSION_GRANTED &&
+               ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == 
+               PackageManager.PERMISSION_GRANTED;
+    }
+
+    /**
+     * Requests location permissions.
+     */
+    private void requestLocationPermissions() {
+        ActivityCompat.requestPermissions(this,
+                new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION},
+                REQUEST_LOCATION_PERMISSION);
+    }
+
+    /**
      * Retrieves the current location of the device and updates the UI with latitude and longitude.
      * Requires ACCESS_FINE_LOCATION permission.
      */
     @SuppressLint("MissingPermission")
     public void getCurrentLocation() {
+        // Verify permissions are granted before proceeding
+        if (!hasLocationPermissions()) {
+            requestLocationPermissions();
+            return;
+        }
+
         LocationManager locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
 
-        try {
-            // Check permission (ensure you've requested it earlier)
-            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, REQUEST_CODE_PERMISSIONS);
-                return;
-            }
+        // Check if location services are enabled
+        if (!locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER)) {
+            showSnackbar("Please enable location services", "Settings", v -> {
+                Intent intent = new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS);
+                startActivity(intent);
+            });
+            return;
+        }
 
+        try {
             locationManager.requestSingleUpdate(LocationManager.GPS_PROVIDER, new LocationListener() {
                 @Override
                 public void onLocationChanged(@NonNull Location location) {
@@ -404,11 +478,11 @@ public class AddEditMoodNote extends AppCompatActivity {
 
                 @Override
                 public void onProviderDisabled(@NonNull String provider) {
-                    // No action needed
+                    showSnackbar("Location provider disabled");
                 }
             }, null);
         } catch (Exception e) {
-            Toast.makeText(this, "Failed to get location.", Toast.LENGTH_SHORT).show();
+            showToast("Failed to get location.");
             e.printStackTrace();
         }
     }
@@ -446,7 +520,7 @@ public class AddEditMoodNote extends AppCompatActivity {
                     .setIcon(android.R.drawable.ic_dialog_alert)
                     .setPositiveButton(android.R.string.yes, (dialog, whichButton) -> {
                         moodNoteDBHelper.deleteMoodNote(moodNoteId);
-                        Toast.makeText(AddEditMoodNote.this, "MoodNote deleted.", Toast.LENGTH_SHORT).show();
+                        showToast("MoodNote deleted.");
                         finish();
                     })
                     .setNegativeButton(android.R.string.no, null)
@@ -470,25 +544,73 @@ public class AddEditMoodNote extends AppCompatActivity {
                 .setTitle("Add Picture")
                 .setItems(options, (dialog, which) -> {
                     if (which == 0) {
-                        // Take a Photo (open camera)
-                        Intent takePictureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-                        if (takePictureIntent.resolveActivity(getPackageManager()) != null) {
-                            startActivityForResult(takePictureIntent, REQUEST_TAKE_PHOTO);
-                        } else {
-                            Toast.makeText(this, "No camera app available", Toast.LENGTH_SHORT).show();
-                        }
+                        // Take a Photo (open camera) - check camera permission first
+                        checkCameraPermissionAndOpenCamera();
                     } else if (which == 1) {
-                        // Choose from Gallery
-                        if (checkAndRequestPermissions()) {
-                            openGallery();
-                        }
+                        // Choose from Gallery - check storage permission first
+                        checkStoragePermissionAndOpenGallery();
                     }
                     else {
-                        // Cancel (don’t change anything)
+                        // Cancel (don't change anything)
                         dialog.dismiss();
                     }
                 })
                 .show();
+    }
+
+    /**
+     * Checks if camera permission is granted and opens the camera. 
+     * Requests permission if not granted.
+     */
+    private void checkCameraPermissionAndOpenCamera() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) 
+                != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, 
+                    new String[]{Manifest.permission.CAMERA}, 
+                    REQUEST_CAMERA_PERMISSION);
+        } else {
+            openCamera();
+        }
+    }
+
+    /**
+     * Opens the device's camera to take a photo.
+     */
+    private void openCamera() {
+        Intent takePictureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+        if (takePictureIntent.resolveActivity(getPackageManager()) != null) {
+            startActivityForResult(takePictureIntent, REQUEST_TAKE_PHOTO);
+        } else {
+            showToast("No camera app available");
+        }
+    }
+
+    /**
+     * Checks if storage permission is granted and opens the gallery. 
+     * Requests permission if not granted.
+     */
+    private void checkStoragePermissionAndOpenGallery() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // For Android 13+ (API 33+), check READ_MEDIA_IMAGES permission
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) 
+                    != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, 
+                        new String[]{Manifest.permission.READ_MEDIA_IMAGES}, 
+                        REQUEST_STORAGE_PERMISSION);
+            } else {
+                openGallery();
+            }
+        } else {
+            // For Android 12 and below, check READ_EXTERNAL_STORAGE permission
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) 
+                    != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this, 
+                        new String[]{Manifest.permission.READ_EXTERNAL_STORAGE}, 
+                        REQUEST_STORAGE_PERMISSION);
+            } else {
+                openGallery();
+            }
+        }
     }
 
     /**
@@ -500,25 +622,51 @@ public class AddEditMoodNote extends AppCompatActivity {
         pickPhotoIntent.setType("image/*");
         startActivityForResult(pickPhotoIntent, REQUEST_PICK_PHOTO);
     }
-
+    
     /**
-     * Checks if the necessary permissions are granted and requests them if not.
+     * Shows a toast message.
      *
-     * @return true if permissions are already granted; false otherwise.
+     * @param message The message to display.
      */
-    private boolean checkAndRequestPermissions() {
-        // Check if the permission is granted
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{Manifest.permission.READ_MEDIA_IMAGES}, REQUEST_CODE_PERMISSIONS);
-                return false;
-            }
-        } else {
-            if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE}, REQUEST_CODE_PERMISSIONS);
-                return false;
-            }
-        }
-        return true; // Permission granted
+    private void showToast(String message) {
+        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+    }
+    
+    /**
+     * Shows a snackbar message.
+     *
+     * @param message The message to display.
+     */
+    private void showSnackbar(String message) {
+        Snackbar.make(rootView, message, Snackbar.LENGTH_LONG).show();
+    }
+    
+    /**
+     * Shows a snackbar message with an action.
+     *
+     * @param message The message to display.
+     * @param actionText The text for the action button.
+     * @param listener The click listener for the action button.
+     */
+    private void showSnackbar(String message, String actionText, View.OnClickListener listener) {
+        Snackbar.make(rootView, message, Snackbar.LENGTH_LONG)
+                .setAction(actionText, listener)
+                .show();
+    }
+    
+    /**
+     * Shows a message for permission denied with option to open settings.
+     *
+     * @param permissionType The type of permission that was denied.
+     * @param message The message to display.
+     */
+    private void showPermissionDeniedMessage(String permissionType, String message) {
+        showSnackbar(message + ". Permission required.", "Settings", v -> {
+            // Open app settings so user can grant permissions
+            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+            Uri uri = Uri.fromParts("package", getPackageName(), null);
+            intent.setData(uri);
+            startActivity(intent);
+        });
     }
 }

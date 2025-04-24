@@ -4,9 +4,9 @@ This file outlines tasks to improve the MapMood application based on the project
 
 ## P1 - Critical Security
 
--   [ ] **[P1]** Fix Hardcoded API Key: Remove the hardcoded Google Maps API key from `AndroidManifest.xml`. Implement secure handling using `local.properties` and `build.gradle` manifest placeholders as described in `README.md`. Update `AndroidManifest.xml` to use the placeholder (`${MAPS_API_KEY}`).
--   [ ] **[P1]** Implement Runtime Permissions: Ensure proper runtime permission handling for location, camera, and storage access following Android 13+ granular permissions model.
--   [ ] **[P1]** Secure Image Storage: Review image storage implementation to ensure stored images aren't accessible by other applications.
+-   [x] **[P1]** Fix Hardcoded API Key: Remove the hardcoded Google Maps API key from `AndroidManifest.xml`. Implement secure handling using `local.properties` and `build.gradle` manifest placeholders as described in `README.md`. Update `AndroidManifest.xml` to use the placeholder (`${MAPS_API_KEY}`).
+-   [x] **[P1]** Implement Runtime Permissions: Ensure proper runtime permission handling for location, camera, and storage access following Android 13+ granular permissions model.
+-   [x] **[P1]** Secure Image Storage: Review image storage implementation to ensure stored images aren't accessible by other applications.
 
 ## P2 - High Priority (Architecture & Performance)
 
