@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">MapMood</string>
+    <string name="cancel_add_edit_mood_note_button">Cancel</string>
+    <string name="add_edit_mood_note_header">Mood Note</string>
+    <string name="add_mood_note_button">Add</string>
+    <string name="save_mood_note_button">Save</string>
+    <string name="title_hint">Title</string>
+    <string name="hello_blank_fragment">Hello blank fragment</string>
+    <string name="title">Title</string>
+    <string name="enter_title">Enter title</string>
+    <string name="content">Content</string>
+    <string name="enter_your_thoughts">Enter your thoughts</string>
+    <string name="image_optional">Image (optional)</string>
+    <string name="image_preview">Image Preview</string>
+    <string name="add_image">Add Image</string>
+    <string name="latitude">Latitude</string>
+    <string name="latitude_n_a">Latitude: N/A</string>
+    <string name="longitude">Longitude</string>
+    <string name="longitude_n_a">Longitude: N/A</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="map_view">Map View</string>
+    <string name="list_view">List View</string>
+    <string name="switch_to_map_view">Switch to Map View</string>
+    <string name="switch_to_list_view">Switch to List View</string>
+    <string name="delete_all_moodnotes">Delete All MoodNotes</string>
+    <string name="delete_this_moodnote">Delete This MoodNote</string>
+</resources>

@@ -1,0 +1,9 @@
+https://www.google.com/search?q=google+map+add+pin+android&client=firefox-b-d&sca_esv=341f1253e963a8d4&sxsrf=ADLYWIJlMa7rRUipYoNENhmDxItAl_uxuA%3A1734484063628&ei=XyBiZ-n3Jb3M0PEPlqvNwAM&ved=0ahUKEwipo-zTkLCKAxU9JjQIHZZVEzgQ4dUDCBA&uact=5&oq=google+map+add+pin+android&gs_lp=Egxnd3Mtd2l6LXNlcnAiGmdvb2dsZSBtYXAgYWRkIHBpbiBhbmRyb2lkMgYQABgWGB4yCxAAGIAEGIYDGIoFMgsQABiABBiGAxiKBTILEAAYgAQYhgMYigUyCBAAGIAEGKIEMggQABiABBiiBDIIEAAYgAQYogQyCBAAGIAEGKIESIRMULYHWNUxcAd4AZABAZgB9QGgAdwMqgEGMC4xMC4xuAEDyAEA-AEBmAIRoAKnDMICChAAGLADGNYEGEfCAggQABgWGAoYHpgDAIgGAZAGCJIHBTcuOS4xoAfdUA&sclient=gws-wiz-serp
+https://developers.google.com/maps/documentation/android-sdk/examples/marker
+https://developer.android.com/guide/components/activities/parcelables-and-bundles#java
+https://stackoverflow.com/questions/13958669/how-to-use-onmarkerclicklistener
+https://guides.codepath.com/android/using-parcelable
+https://stackoverflow.com/questions/16804404/create-a-bitmap-drawable-from-file-path
+https://stackoverflow.com/questions/35718103/how-to-specify-the-size-of-the-icon-on-the-marker-in-google-maps-v2-android
+https://stackoverflow.com/questions/70723977/proper-way-to-implement-dark-theme-android-java
+https://stackoverflow.com/questions/43100365/how-to-refresh-a-google-map-manually

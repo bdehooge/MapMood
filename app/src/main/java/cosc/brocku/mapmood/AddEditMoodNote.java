@@ -1,0 +1,524 @@
+package cosc.brocku.mapmood;
+
+// Imports
+import android.Manifest;
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.MediaStore;
+import android.view.Menu;
+import android.view.MenuItem;
+import android.view.View;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.appcompat.app.AlertDialog;
+import androidx.appcompat.app.AppCompatActivity;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.util.Date;
+
+/**
+ * Activity for adding or editing a MoodNote, which includes a title, content, location, and an optional image.
+ */
+public class AddEditMoodNote extends AppCompatActivity {
+
+    // Request codes
+
+    /**
+     * Request code for taking a photo with the camera.
+     */
+    private static final int REQUEST_TAKE_PHOTO = 1;
+
+    /**
+     * Request code for picking a photo from the gallery.
+     */
+    private static final int REQUEST_PICK_PHOTO = 2;
+
+    /**
+     * Request code for permission requests.
+     */
+    private static final int REQUEST_CODE_PERMISSIONS = 1001;
+
+    // Variables to store the mood note
+
+    /**
+     * ID of the MoodNote being edited. -1 indicates a new MoodNote.
+     */
+    private int moodNoteId = -1; // Will be -1 if it is a new mood note
+
+    /**
+     * Current latitude of the MoodNote.
+     */
+    Double currentLatitude, currentLongitude;
+
+    /**
+     * Path to the image associated with the MoodNote.
+     */
+    String pathToImage;
+
+    /**
+     * Bitmap of the image preview shown in the UI.
+     */
+    Bitmap imagePreviewBitmap;
+
+    // Layout elements
+
+    /**
+     * EditText for the MoodNote title.
+     */
+    private EditText titleEditText;
+
+    /**
+     * EditText for the MoodNote content.
+     */
+    private EditText contentEditText;
+
+    /**
+     * TextView displaying the current latitude.
+     */
+    private TextView latitudeTextView;
+
+    /**
+     * TextView displaying the current longitude.
+     */
+    private TextView longitudeTextView;
+
+    /**
+     * ImageView for previewing the selected or captured image.
+     */
+    private ImageView imagePreview;
+
+    /**
+     * Helper class for database operations related to MoodNotes.
+     */
+    private MoodNoteDBHelper moodNoteDBHelper;
+
+    /**
+     * Initializes the activity, sets up the UI components, and handles intent data for adding or editing a MoodNote.
+     *
+     * @param savedInstanceState The saved instance state bundle.
+     */
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        // Initialize the activity
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_add_edit_mood_note);
+
+        // Set the icon in the action bar
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().setDisplayShowHomeEnabled(true);
+            getSupportActionBar().setDisplayUseLogoEnabled(false);
+            getSupportActionBar().setIcon(R.drawable.icon);
+            getSupportActionBar().setDisplayShowTitleEnabled(false);
+        }
+
+        // Initialize UI components
+        titleEditText = findViewById(R.id.titleEditText);
+        contentEditText = findViewById(R.id.moodNoteEditText);
+        latitudeTextView = findViewById(R.id.latitude);
+        longitudeTextView = findViewById(R.id.longitude);
+        Button addSaveButton = findViewById(R.id.addSaveMoodNoteButton);
+        Button cancelButton = findViewById(R.id.cancelMoodNoteButton);
+        imagePreview = findViewById(R.id.picturePreviewImageView);
+
+        moodNoteDBHelper = new MoodNoteDBHelper(this);
+
+        // Retrieve passed latitude and longitude
+        double latitude = getIntent().getDoubleExtra("Latitude", 0.0);
+        double longitude = getIntent().getDoubleExtra("Longitude", 0.0);
+        latitudeTextView.setText("Current Latitude: " + latitude);
+        longitudeTextView.setText("Current Longitude: " + longitude);
+
+        // Handle "MoodNote" extra if present (for editing)
+        MoodNote moodNoteParcel = getIntent().getParcelableExtra("MoodNote");
+        if (moodNoteParcel != null) {
+            // Set the values of the MoodNote to the UI components
+            moodNoteId = moodNoteParcel.getId();
+            titleEditText.setText(moodNoteParcel.getTitle());
+            contentEditText.setText(moodNoteParcel.getContent());
+            latitudeTextView.setText("Current Latitude: " + moodNoteParcel.getLatitude());
+            longitudeTextView.setText("Current Longitude: " + moodNoteParcel.getLongitude());
+
+            currentLatitude = moodNoteParcel.getLatitude();
+            currentLongitude = moodNoteParcel.getLongitude();
+
+            // Set the image preview
+            if (moodNoteParcel.getPathToImage() != null && !moodNoteParcel.getPathToImage().isEmpty()) {
+                Bitmap bitmap = BitmapFactory.decodeFile(moodNoteParcel.getPathToImage());
+                if (bitmap != null) {
+                    // Resize the bitmap to fit the ImageView
+                    bitmap = Bitmap.createScaledBitmap(bitmap, 150, 150, true);
+                    imagePreview.setImageBitmap(bitmap);
+                    imagePreviewBitmap = bitmap;
+                }
+                pathToImage = moodNoteParcel.getPathToImage();
+            }
+        }
+
+        // If no MoodNote ID is passed, assume it's a new MoodNote
+        if (moodNoteParcel == null && (latitude != 0.0 || longitude != 0.0)) {
+            currentLatitude = latitude;
+            currentLongitude = longitude;
+        } else if (moodNoteParcel == null) {
+            // No coordinates passed; fetch current location
+            getCurrentLocation();
+        }
+
+        // Set onClick listeners for buttons
+        addSaveButton.setOnClickListener(this::addEditMoodNote);
+        cancelButton.setOnClickListener(this::cancelMoodNote);
+    }
+
+    /**
+     * Handles the result from activities started for a result, such as taking a photo or picking an image.
+     *
+     * @param requestCode The integer request code originally supplied to startActivityForResult().
+     * @param resultCode  The integer result code returned by the child activity.
+     * @param data        An Intent, which can return result data to the caller.
+     */
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        // Check if the result is OK
+        if (resultCode == RESULT_OK) {
+            if (requestCode == REQUEST_TAKE_PHOTO) {
+                // Get the image from the intent
+                Bundle extras = data.getExtras();
+                if (extras != null) {
+                    // Store the image bitmap
+                    imagePreviewBitmap = (Bitmap) extras.get("data");
+
+                    // Set the image preview
+                    imagePreview.setImageBitmap(imagePreviewBitmap);
+                }
+
+            } else if (requestCode == REQUEST_PICK_PHOTO) {
+                // Get the image from the intent
+                Uri imageUri = data.getData();
+                if (imageUri != null) {
+                    // Set the image preview
+                    try {
+                        InputStream imageStream = getContentResolver().openInputStream(imageUri);
+                        imagePreviewBitmap = BitmapFactory.decodeStream(imageStream);
+                        imagePreview.setImageBitmap(imagePreviewBitmap);
+                    } catch (IOException e) {
+                        Toast.makeText(this, "Failed to load image.", Toast.LENGTH_SHORT).show();
+                        e.printStackTrace();
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Handles the result of permission requests.
+     *
+     * @param requestCode  The request code passed in requestPermissions().
+     * @param permissions  The requested permissions.
+     * @param grantResults The grant results for the corresponding permissions.
+     */
+    @Override
+    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions, @NonNull int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+
+        // Check if the request code matches the permissions request code
+        if (requestCode == REQUEST_CODE_PERMISSIONS) {
+            if (grantResults.length > 0) {
+                boolean readExternalStorageGranted = false;
+                boolean readMediaImagesGranted = false;
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    readMediaImagesGranted = grantResults[0] == PackageManager.PERMISSION_GRANTED;
+                } else {
+                    readExternalStorageGranted = grantResults[0] == PackageManager.PERMISSION_GRANTED;
+                }
+
+                if (readExternalStorageGranted || readMediaImagesGranted) {
+                    // Permission granted, proceed with selecting an image
+                    openGallery();
+                } else {
+                    // Permission denied, inform the user
+                    Toast.makeText(this, "Permission denied! Cannot access gallery.", Toast.LENGTH_SHORT).show();
+                }
+            }
+        }
+    }
+
+    /**
+     * Creates a new image file in the app's private storage directory.
+     *
+     * @return The File object representing the new image file.
+     */
+    private File getImageFile() {
+        // Get the directory for the app's private pictures
+        ContextWrapper cw = new ContextWrapper(getApplicationContext());
+        File directory = cw.getDir("MapMoodImages", Context.MODE_PRIVATE);
+        // Create a new file in the directory
+        return new File(directory, "MapMood_" + System.currentTimeMillis() + ".jpg");
+    }
+
+    /**
+     * Saves the provided bitmap image to the app's internal storage.
+     *
+     * @param bitmapImage The Bitmap image to save.
+     * @return The absolute path to the saved image file, or null if saving failed.
+     */
+    private String saveImageToInternalAppStorage(Bitmap bitmapImage) {
+        // Check if the bitmap is null
+        if (bitmapImage == null) {
+            return null;
+        }
+        // Get the image file
+        File imageFile = getImageFile();
+        FileOutputStream fos = null;
+        try {
+            // Write the bitmap to the file
+            fos = new FileOutputStream(imageFile);
+            bitmapImage.compress(Bitmap.CompressFormat.JPEG, 100, fos);
+        } catch (Exception e) {
+            Toast.makeText(this, "Failed to save image.", Toast.LENGTH_SHORT).show();
+            e.printStackTrace();
+            return null;
+        } finally {
+            try {
+                if (fos != null) {
+                    fos.close();
+                }
+            } catch (IOException e) {
+                Toast.makeText(this, "Failed to close image file.", Toast.LENGTH_SHORT).show();
+                e.printStackTrace();
+            }
+        }
+        return imageFile.getAbsolutePath();
+    }
+
+    /**
+     * Cancels the addition or editing of a MoodNote and finishes the activity.
+     *
+     * @param view The view that was clicked.
+     */
+    public void cancelMoodNote(View view) {
+        finish();
+    }
+
+    /**
+     * Adds a new MoodNote or edits an existing one based on the current state.
+     * Validates input fields, saves the image, and updates the database accordingly.
+     *
+     * @param view The view that was clicked.
+     */
+    public void addEditMoodNote(View view) {
+        // Get the title and content
+        String title = titleEditText.getText().toString().trim();
+        String content = contentEditText.getText().toString().trim();
+
+        // Get the current date
+        Date date = new Date();
+
+        // Check if all the required fields are filled
+        if (title.isEmpty() || content.isEmpty() || currentLatitude == null || currentLongitude == null) {
+            // Show a toast message to the user
+            Toast.makeText(this, "All fields are required", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        // Save the image in the internal storage of the phone
+        pathToImage = saveImageToInternalAppStorage(imagePreviewBitmap);
+
+        // Create the moodNote to save in the database
+        MoodNote moodNote = new MoodNote(moodNoteId, title, content, date, pathToImage, currentLatitude, currentLongitude);
+
+        // Depending on the moodNoteId we will either add or update the mood note
+        moodNoteDBHelper = new MoodNoteDBHelper(this);
+        if (moodNoteId == -1) {
+            moodNoteDBHelper.insertMoodNote(moodNote);
+            Toast.makeText(this, "MoodNote added successfully!", Toast.LENGTH_SHORT).show();
+        } else {
+            moodNoteDBHelper.updateMoodNote(moodNote);
+            Toast.makeText(this, "MoodNote updated successfully!", Toast.LENGTH_SHORT).show();
+        }
+
+        // Return the MoodNote to the calling activity (optional)
+        Intent resultIntent = new Intent();
+        resultIntent.putExtra("MoodNote", moodNote);
+        setResult(Activity.RESULT_OK, resultIntent);
+        // Finish the activity
+        finish();
+    }
+
+    // LOCATION
+
+    /**
+     * Retrieves the current location of the device and updates the UI with latitude and longitude.
+     * Requires ACCESS_FINE_LOCATION permission.
+     */
+    @SuppressLint("MissingPermission")
+    public void getCurrentLocation() {
+        LocationManager locationManager = (LocationManager) getSystemService(LOCATION_SERVICE);
+
+        try {
+            // Check permission (ensure you've requested it earlier)
+            if (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION}, REQUEST_CODE_PERMISSIONS);
+                return;
+            }
+
+            locationManager.requestSingleUpdate(LocationManager.GPS_PROVIDER, new LocationListener() {
+                @Override
+                public void onLocationChanged(@NonNull Location location) {
+                    currentLatitude = location.getLatitude();
+                    currentLongitude = location.getLongitude();
+                    // Update the TextViews with the fetched location
+                    latitudeTextView.setText(String.format("Current Latitude: %s", currentLatitude.toString()));
+                    longitudeTextView.setText(String.format("Current Longitude: %s", currentLongitude.toString()));
+                }
+
+                @Override
+                public void onStatusChanged(String provider, int status, Bundle extras) {
+                    // Deprecated method
+                }
+
+                @Override
+                public void onProviderEnabled(@NonNull String provider) {
+                    // No action needed
+                }
+
+                @Override
+                public void onProviderDisabled(@NonNull String provider) {
+                    // No action needed
+                }
+            }, null);
+        } catch (Exception e) {
+            Toast.makeText(this, "Failed to get location.", Toast.LENGTH_SHORT).show();
+            e.printStackTrace();
+        }
+    }
+
+    /**
+     * Inflates the options menu from the manage menu resource.
+     *
+     * @param menu The options menu in which items are placed.
+     * @return true for the menu to be displayed; false otherwise.
+     */
+    @Override
+    public boolean onCreateOptionsMenu(Menu menu) {
+        getMenuInflater().inflate(R.menu.manage, menu);
+        return super.onCreateOptionsMenu(menu);
+    }
+
+    /**
+     * Handles selection of items in the options menu.
+     *
+     * @param item The menu item that was selected.
+     * @return true if the event was handled; false otherwise.
+     */
+    @Override
+    @SuppressLint("NonConstantResourceId")
+    public boolean onOptionsItemSelected(@NonNull MenuItem item) {
+        int id = item.getItemId();
+
+        if (id == R.id.cancel) {
+            finish();
+        } else if (id == R.id.delete_this) {
+            String noteTitle = titleEditText.getText().toString();
+            new AlertDialog.Builder(this)
+                    .setTitle("Delete this MoodNote?")
+                    .setMessage("Do you really want to delete this MoodNote?")
+                    .setIcon(android.R.drawable.ic_dialog_alert)
+                    .setPositiveButton(android.R.string.yes, (dialog, whichButton) -> {
+                        moodNoteDBHelper.deleteMoodNote(moodNoteId);
+                        Toast.makeText(AddEditMoodNote.this, "MoodNote deleted.", Toast.LENGTH_SHORT).show();
+                        finish();
+                    })
+                    .setNegativeButton(android.R.string.no, null)
+                    .show();
+        }
+        return true;
+    }
+
+    // IMAGE
+
+    /**
+     * Handles click events on the image preview, allowing the user to take a photo or choose one from the gallery.
+     *
+     * @param view The view that was clicked.
+     */
+    public void onImagePreviewClick(View view) {
+        // Open a menu for the user to choose
+        String[] options = {"Take a Photo", "Choose from Gallery", "Cancel"};
+
+        new AlertDialog.Builder(this)
+                .setTitle("Add Picture")
+                .setItems(options, (dialog, which) -> {
+                    if (which == 0) {
+                        // Take a Photo (open camera)
+                        Intent takePictureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+                        if (takePictureIntent.resolveActivity(getPackageManager()) != null) {
+                            startActivityForResult(takePictureIntent, REQUEST_TAKE_PHOTO);
+                        } else {
+                            Toast.makeText(this, "No camera app available", Toast.LENGTH_SHORT).show();
+                        }
+                    } else if (which == 1) {
+                        // Choose from Gallery
+                        if (checkAndRequestPermissions()) {
+                            openGallery();
+                        }
+                    }
+                    else {
+                        // Cancel (don’t change anything)
+                        dialog.dismiss();
+                    }
+                })
+                .show();
+    }
+
+    /**
+     * Opens the device's gallery to allow the user to pick an image.
+     */
+    private void openGallery() {
+        // Open the gallery to pick an image
+        Intent pickPhotoIntent = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+        pickPhotoIntent.setType("image/*");
+        startActivityForResult(pickPhotoIntent, REQUEST_PICK_PHOTO);
+    }
+
+    /**
+     * Checks if the necessary permissions are granted and requests them if not.
+     *
+     * @return true if permissions are already granted; false otherwise.
+     */
+    private boolean checkAndRequestPermissions() {
+        // Check if the permission is granted
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.READ_MEDIA_IMAGES}, REQUEST_CODE_PERMISSIONS);
+                return false;
+            }
+        } else {
+            if (checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(new String[]{Manifest.permission.READ_EXTERNAL_STORAGE}, REQUEST_CODE_PERMISSIONS);
+                return false;
+            }
+        }
+        return true; // Permission granted
+    }
+}
