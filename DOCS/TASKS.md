@@ -10,21 +10,25 @@ This file outlines tasks to improve the MapMood application based on the project
 
 ## P2 - High Priority (Architecture & Performance)
 
+/*
+DO NOT DO!!!!!!!!!!!!
 -   [ ] **[P2]** Implement Background Threading for I/O:
     -   [ ] Move all `MoodNoteDBHelper` calls (or subsequent Room calls) off the main thread using Kotlin Coroutines (`viewModelScope`, `Dispatchers.IO`).
     -   [ ] Move image file saving (`saveImageToInternalAppStorage`) off the main thread.
     -   [ ] Move image file loading (`BitmapFactory.decodeFile`) in `NoteViewAdapter` and `MapFragment` off the main thread (preferably replace with an image loading library).
--   [ ] **[P2]** Migrate Database to Room:
-    -   [ ] Add Room dependencies.
-    -   [ ] Define `MoodNote` as a Room `@Entity`.
-    *   [ ] Change `Date` field type to `Long` (timestamp) or use a `TypeConverter`. Update `MoodNote` class accordingly.
-    -   [ ] Create a `MoodNoteDao` interface with CRUD methods annotated with `@Insert`, `@Update`, `@Delete`, `@Query`.
-    -   [ ] Create a `RoomDatabase` subclass.
-    -   [ ] Replace `MoodNoteDBHelper` usage with Room DAO calls.
--   [ ] **[P2]** Implement Image Loading Library:
-    -   [ ] Add Glide or Coil dependency.
-    -   [ ] Replace `BitmapFactory.decodeFile` and manual `setImageBitmap` calls in `NoteViewAdapter` and `MapFragment` (for markers) with Glide/Coil loading calls.
--   [ ] **[P2]** Implement Image Resizing on Save: Modify `AddEditMoodNote.saveImageToInternalAppStorage` to resize the `Bitmap` to reasonable dimensions/quality *before* compressing and saving the file.
+*/
+
+-   [x] **[P2]** Migrate Database to Room:
+    -   [x] Add Room dependencies.
+    -   [x] Define `MoodNote` as a Room `@Entity`.
+    -   [x] Change `Date` field type to `Long` (timestamp) or use a `TypeConverter`. Update `MoodNote` class accordingly.
+    -   [x] Create a `MoodNoteDao` interface with CRUD methods annotated with `@Insert`, `@Update`, `@Delete`, `@Query`.
+    -   [x] Create a `RoomDatabase` subclass.
+    -   [x] Replace `MoodNoteDBHelper` usage with Room DAO calls.
+-   [x] **[P2]** Implement Image Loading Library:
+    -   [x] Add Glide or Coil dependency.
+    -   [x] Replace `BitmapFactory.decodeFile` and manual `setImageBitmap` calls in `NoteViewAdapter` and `MapFragment` (for markers) with Glide/Coil loading calls.
+-   [x] **[P2]** Implement Image Resizing on Save: Modify `AddEditMoodNote.saveImageToInternalAppStorage` to resize the `Bitmap` to reasonable dimensions/quality *before* compressing and saving the file.
 -   [ ] **[P2]** Introduce ViewModels:
     -   [ ] Add ViewModel dependencies (`androidx.lifecycle:lifecycle-viewmodel-ktx`).
     -   [ ] Create `ViewModel` classes for `MapFragment`, `NoteView`, and potentially `AddEditMoodNote`.

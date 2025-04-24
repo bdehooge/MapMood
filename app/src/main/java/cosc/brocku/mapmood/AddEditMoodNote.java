@@ -9,7 +9,6 @@ import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
@@ -28,11 +27,17 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 
+import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
+import com.bumptech.glide.request.RequestOptions;
+import com.bumptech.glide.request.target.SimpleTarget;
+import com.bumptech.glide.request.transition.Transition;
 import com.google.android.material.snackbar.Snackbar;
 
 import java.io.File;
@@ -40,6 +45,9 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Date;
+
+import cosc.brocku.mapmood.data.repository.MoodNoteDao;
+import cosc.brocku.mapmood.data.repository.MoodNoteDatabase;
 
 /**
  * Activity for adding or editing a MoodNote, which includes a title, content, location, and an optional image.
@@ -125,7 +133,7 @@ public class AddEditMoodNote extends AppCompatActivity {
     /**
      * Helper class for database operations related to MoodNotes.
      */
-    private MoodNoteDBHelper moodNoteDBHelper;
+    private MoodNoteDao moodNoteDao;
 
     // Root view for displaying Snackbars
     private View rootView;
@@ -159,7 +167,8 @@ public class AddEditMoodNote extends AppCompatActivity {
         imagePreview = findViewById(R.id.picturePreviewImageView);
         rootView = findViewById(android.R.id.content);
 
-        moodNoteDBHelper = new MoodNoteDBHelper(this);
+        // Initialize the Room database and DAO
+        moodNoteDao = MoodNoteDatabase.getInstance(this).moodNoteDao();
 
         // Retrieve passed latitude and longitude
         double latitude = getIntent().getDoubleExtra("Latitude", 0.0);
@@ -182,14 +191,22 @@ public class AddEditMoodNote extends AppCompatActivity {
 
             // Set the image preview
             if (moodNoteParcel.getPathToImage() != null && !moodNoteParcel.getPathToImage().isEmpty()) {
-                Bitmap bitmap = BitmapFactory.decodeFile(moodNoteParcel.getPathToImage());
-                if (bitmap != null) {
-                    // Resize the bitmap to fit the ImageView
-                    bitmap = Bitmap.createScaledBitmap(bitmap, 150, 150, true);
-                    imagePreview.setImageBitmap(bitmap);
-                    imagePreviewBitmap = bitmap;
-                }
                 pathToImage = moodNoteParcel.getPathToImage();
+                
+                // Load the image with Glide
+                Glide.with(this)
+                    .asBitmap()
+                    .load(new File(pathToImage))
+                    .apply(new RequestOptions()
+                        .diskCacheStrategy(DiskCacheStrategy.ALL)
+                        .centerCrop())
+                    .into(new SimpleTarget<Bitmap>() {
+                        @Override
+                        public void onResourceReady(@NonNull Bitmap resource, @Nullable Transition<? super Bitmap> transition) {
+                            imagePreview.setImageBitmap(resource);
+                            imagePreviewBitmap = resource;
+                        }
+                    });
             }
         }
 
@@ -234,15 +251,20 @@ public class AddEditMoodNote extends AppCompatActivity {
                 // Get the image from the intent
                 Uri imageUri = data.getData();
                 if (imageUri != null) {
-                    // Set the image preview
-                    try {
-                        InputStream imageStream = getContentResolver().openInputStream(imageUri);
-                        imagePreviewBitmap = BitmapFactory.decodeStream(imageStream);
-                        imagePreview.setImageBitmap(imagePreviewBitmap);
-                    } catch (IOException e) {
-                        showToast("Failed to load image.");
-                        e.printStackTrace();
-                    }
+                    // Load the image with Glide
+                    Glide.with(this)
+                        .asBitmap()
+                        .load(imageUri)
+                        .apply(new RequestOptions()
+                            .diskCacheStrategy(DiskCacheStrategy.ALL)
+                            .centerCrop())
+                        .into(new SimpleTarget<Bitmap>() {
+                            @Override
+                            public void onResourceReady(@NonNull Bitmap resource, @Nullable Transition<? super Bitmap> transition) {
+                                imagePreview.setImageBitmap(resource);
+                                imagePreviewBitmap = resource;
+                            }
+                        });
                 }
             }
         }
@@ -310,6 +332,7 @@ public class AddEditMoodNote extends AppCompatActivity {
 
     /**
      * Saves the provided bitmap image to the app's internal storage.
+     * Resizes the image to a reasonable size before saving to reduce storage requirements.
      *
      * @param bitmapImage The Bitmap image to save.
      * @return The absolute path to the saved image file, or null if saving failed.
@@ -320,13 +343,22 @@ public class AddEditMoodNote extends AppCompatActivity {
             return null;
         }
         
+        // Resize the bitmap to reasonable dimensions before saving
+        // Target size: max 1024px width or height while maintaining aspect ratio
+        Bitmap resizedBitmap = resizeBitmapIfNeeded(bitmapImage, 1024);
+        
         // Get the image file
         File imageFile = getImageFile();
         FileOutputStream fos = null;
         try {
             // Write the bitmap to the file
             fos = new FileOutputStream(imageFile);
-            bitmapImage.compress(Bitmap.CompressFormat.JPEG, 100, fos);
+            resizedBitmap.compress(Bitmap.CompressFormat.JPEG, 80, fos); // Quality reduced to 80% for better compression
+            
+            // Recycle the resized bitmap if it's not the same as the original to free up memory
+            if (resizedBitmap != bitmapImage) {
+                resizedBitmap.recycle();
+            }
         } catch (Exception e) {
             showToast("Failed to save image.");
             e.printStackTrace();
@@ -342,6 +374,39 @@ public class AddEditMoodNote extends AppCompatActivity {
             }
         }
         return imageFile.getAbsolutePath();
+    }
+    
+    /**
+     * Resizes a bitmap if its dimensions exceed the specified maximum size.
+     * Maintains the aspect ratio during resizing.
+     *
+     * @param bitmap The bitmap to resize
+     * @param maxSize The maximum width or height
+     * @return The resized bitmap, or the original if no resizing was needed
+     */
+    private Bitmap resizeBitmapIfNeeded(Bitmap bitmap, int maxSize) {
+        int width = bitmap.getWidth();
+        int height = bitmap.getHeight();
+        
+        // If the bitmap is already smaller than the max size, return it as is
+        if (width <= maxSize && height <= maxSize) {
+            return bitmap;
+        }
+        
+        // Calculate the scaling factor to maintain aspect ratio
+        float scale;
+        if (width > height) {
+            scale = (float) maxSize / width;
+        } else {
+            scale = (float) maxSize / height;
+        }
+        
+        // Calculate new dimensions
+        int newWidth = Math.round(width * scale);
+        int newHeight = Math.round(height * scale);
+        
+        // Create and return the resized bitmap
+        return Bitmap.createScaledBitmap(bitmap, newWidth, newHeight, true);
     }
 
     /**
@@ -381,12 +446,13 @@ public class AddEditMoodNote extends AppCompatActivity {
         MoodNote moodNote = new MoodNote(moodNoteId, title, content, date, pathToImage, currentLatitude, currentLongitude);
 
         // Depending on the moodNoteId we will either add or update the mood note
-        moodNoteDBHelper = new MoodNoteDBHelper(this);
         if (moodNoteId == -1) {
-            moodNoteDBHelper.insertMoodNote(moodNote);
+            // Insert new mood note using Room DAO
+            moodNoteDao.insert(moodNote);
             showToast("MoodNote added successfully!");
         } else {
-            moodNoteDBHelper.updateMoodNote(moodNote);
+            // Update existing mood note using Room DAO
+            moodNoteDao.update(moodNote);
             showToast("MoodNote updated successfully!");
         }
 
@@ -519,7 +585,8 @@ public class AddEditMoodNote extends AppCompatActivity {
                     .setMessage("Do you really want to delete this MoodNote?")
                     .setIcon(android.R.drawable.ic_dialog_alert)
                     .setPositiveButton(android.R.string.yes, (dialog, whichButton) -> {
-                        moodNoteDBHelper.deleteMoodNote(moodNoteId);
+                        // Delete mood note using Room DAO
+                        moodNoteDao.deleteById(moodNoteId);
                         showToast("MoodNote deleted.");
                         finish();
                     })

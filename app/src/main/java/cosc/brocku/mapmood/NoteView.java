@@ -15,6 +15,9 @@ import androidx.fragment.app.Fragment;
 
 import java.util.ArrayList;
 
+import cosc.brocku.mapmood.data.repository.MoodNoteDao;
+import cosc.brocku.mapmood.data.repository.MoodNoteDatabase;
+
 /**
  * A {@link Fragment} that displays a list of {@link MoodNote} entries.
  * This fragment retrieves MoodNotes from the database and displays them in a {@link ListView}.
@@ -38,9 +41,9 @@ public class NoteView extends Fragment {
     private ArrayList<MoodNote> moodNotes;
 
     /**
-     * Helper class for database operations related to MoodNotes.
+     * Data Access Object for interacting with the database.
      */
-    private MoodNoteDBHelper moodNoteDBHelper;
+    private MoodNoteDao moodNoteDao;
 
     /**
      * Called to have the fragment instantiate its user interface view.
@@ -70,7 +73,9 @@ public class NoteView extends Fragment {
         super.onViewCreated(view, savedInstanceState);
         // Initialize UI components
         listView = view.findViewById(R.id.list);
-        moodNoteDBHelper = new MoodNoteDBHelper(getContext());
+        
+        // Initialize Room database and DAO
+        moodNoteDao = MoodNoteDatabase.getInstance(requireContext()).moodNoteDao();
 
         // Load and display MoodNotes
         loadAndDisplayMoodNotes();
@@ -83,8 +88,8 @@ public class NoteView extends Fragment {
      */
     private void loadAndDisplayMoodNotes() {
         try {
-            // Retrieve all MoodNotes from the database
-            moodNotes = new ArrayList<>(moodNoteDBHelper.getAllMoodNotes());
+            // Retrieve all MoodNotes from the database using Room DAO
+            moodNotes = new ArrayList<>(moodNoteDao.getAllMoodNotes());
 
             if (moodNotes.isEmpty()) {
                 Toast.makeText(getContext(), "No MoodNotes available.", Toast.LENGTH_SHORT).show();
@@ -145,8 +150,8 @@ public class NoteView extends Fragment {
      */
     public void refreshMoodNotes() {
         try {
-            // Retrieve all MoodNotes from the database
-            ArrayList<MoodNote> updatedMoodNotes = new ArrayList<>(moodNoteDBHelper.getAllMoodNotes());
+            // Retrieve all MoodNotes from the database using Room DAO
+            ArrayList<MoodNote> updatedMoodNotes = new ArrayList<>(moodNoteDao.getAllMoodNotes());
             if (adapter == null) {
                 // Initialize the custom adapter if it hasn't been initialized yet
                 adapter = new NoteViewAdapter(getContext(), updatedMoodNotes);
@@ -169,18 +174,6 @@ public class NoteView extends Fragment {
         } catch (Exception e) {
             // Display an error message if refreshing fails
             Toast.makeText(getContext(), "Error refreshing MoodNotes.", Toast.LENGTH_SHORT).show();
-        }
-    }
-
-    /**
-     * Called when the fragment is no longer in use. Closes the database helper to prevent memory leaks.
-     */
-    @Override
-    public void onDestroy() {
-        super.onDestroy();
-        // Close the database helper if it exists
-        if (moodNoteDBHelper != null) {
-            moodNoteDBHelper.close();
         }
     }
 }

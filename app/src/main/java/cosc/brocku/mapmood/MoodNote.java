@@ -5,51 +5,70 @@ import android.os.Parcel;
 import android.os.Parcelable;
 
 import androidx.annotation.NonNull;
+import androidx.room.ColumnInfo;
+import androidx.room.Entity;
+import androidx.room.Ignore;
+import androidx.room.PrimaryKey;
+import androidx.room.TypeConverters;
+
+import cosc.brocku.mapmood.data.converter.DateConverter;
 
 import java.util.Date;
 
 /**
  * Represents a mood note with various attributes such as title, content, date, location, and an optional image.
  * Implements {@link Parcelable} to allow MoodNote objects to be passed between Android components.
+ * Now also a Room Entity for database persistence.
  */
+@Entity(tableName = "mood_note")
+@TypeConverters(DateConverter.class)
 public class MoodNote implements Parcelable {
     /**
      * Unique identifier for the MoodNote. Defaults to -1 if not set.
      */
+    @PrimaryKey(autoGenerate = true)
+    @ColumnInfo(name = "id")
     private int id; // unique id (optional for constructor)
 
     /**
      * Title of the MoodNote.
      */
+    @ColumnInfo(name = "title")
     private String title;
 
     /**
      * Content or description of the MoodNote.
      */
+    @ColumnInfo(name = "content")
     private String content;
 
     /**
      * Date when the MoodNote was last updated.
      */
+    @ColumnInfo(name = "date")
     private Date date; // last update date
 
     /**
      * Path to the image illustrating the mood. Optional parameter.
      */
+    @ColumnInfo(name = "path_to_image")
     private String pathToImage; // path to the image illustrating the mood (optional)
 
     /**
      * Latitude where the mood was recorded.
      */
+    @ColumnInfo(name = "latitude")
     private double latitude; // latitude where the mood was recorded
 
     /**
      * Longitude where the mood was recorded.
      */
+    @ColumnInfo(name = "longitude")
     private double longitude; // longitude where the mood was recorded
 
     /**
      * Constructs a new {@code MoodNote} with all attributes specified.
+     * This is the primary constructor that Room will use.
      *
      * @param id          Unique identifier for the MoodNote. Use -1 if not set.
      * @param title       Title of the MoodNote.
@@ -59,7 +78,7 @@ public class MoodNote implements Parcelable {
      * @param latitude    Latitude where the mood was recorded.
      * @param longitude   Longitude where the mood was recorded.
      */
-    public MoodNote(int id, String title, String content, Date date, String pathToImage, Double latitude, Double longitude) {
+    public MoodNote(int id, String title, String content, Date date, String pathToImage, double latitude, double longitude) {
         this.id = id;
         this.title = title;
         this.content = content;
@@ -79,6 +98,7 @@ public class MoodNote implements Parcelable {
      * @param latitude  Latitude where the mood was recorded.
      * @param longitude Longitude where the mood was recorded.
      */
+    @Ignore
     public MoodNote(int id, String title, String content, Date date, double latitude, double longitude) {
         this(id, title, content, date, null, latitude, longitude);
     }
@@ -93,6 +113,7 @@ public class MoodNote implements Parcelable {
      * @param latitude    Latitude where the mood was recorded.
      * @param longitude   Longitude where the mood was recorded.
      */
+    @Ignore
     public MoodNote(String title, String content, Date date, String pathToImage, double latitude, double longitude) {
         this(-1, title, content, date, pathToImage, latitude, longitude);
     }
@@ -106,6 +127,7 @@ public class MoodNote implements Parcelable {
      * @param latitude  Latitude where the mood was recorded.
      * @param longitude Longitude where the mood was recorded.
      */
+    @Ignore
     public MoodNote(String title, String content, Date date, double latitude, double longitude) {
         this(-1, title, content, date, null, latitude, longitude);
     }
@@ -114,6 +136,7 @@ public class MoodNote implements Parcelable {
      * Constructs a new {@code MoodNote} with default test values.
      * Intended for testing purposes.
      */
+    @Ignore
     public MoodNote() {
         this.id = -1;
         this.title = "test mood note";
@@ -130,6 +153,7 @@ public class MoodNote implements Parcelable {
      *
      * @param in The Parcel containing the MoodNote data.
      */
+    @Ignore
     protected MoodNote(Parcel in) {
         id = in.readInt();
         title = in.readString();
@@ -249,7 +273,7 @@ public class MoodNote implements Parcelable {
      *
      * @return The latitude value.
      */
-    public Double getLatitude() {
+    public double getLatitude() {
         return latitude;
     }
 
@@ -258,7 +282,7 @@ public class MoodNote implements Parcelable {
      *
      * @param latitude The latitude value to set.
      */
-    public void setLatitude(Double latitude) {
+    public void setLatitude(double latitude) {
         this.latitude = latitude;
     }
 
@@ -267,7 +291,7 @@ public class MoodNote implements Parcelable {
      *
      * @return The longitude value.
      */
-    public Double getLongitude() {
+    public double getLongitude() {
         return longitude;
     }
 
@@ -276,7 +300,7 @@ public class MoodNote implements Parcelable {
      *
      * @param longitude The longitude value to set.
      */
-    public void setLongitude(Double longitude) {
+    public void setLongitude(double longitude) {
         this.longitude = longitude;
     }
 

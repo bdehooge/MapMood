@@ -9,12 +9,13 @@ import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
+import android.graphics.drawable.Drawable;
 import android.location.Location;
 import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.view.LayoutInflater;
@@ -30,6 +31,9 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.Fragment;
 
+import com.bumptech.glide.Glide;
+import com.bumptech.glide.request.target.CustomTarget;
+import com.bumptech.glide.request.transition.Transition;
 import com.google.android.gms.location.FusedLocationProviderClient;
 import com.google.android.gms.location.LocationCallback;
 import com.google.android.gms.location.LocationRequest;
@@ -47,7 +51,11 @@ import com.google.android.gms.maps.model.MarkerOptions;
 import com.google.android.libraries.places.api.Places;
 import com.google.android.material.snackbar.Snackbar;
 
+import java.io.File;
 import java.util.List;
+
+import cosc.brocku.mapmood.data.repository.MoodNoteDao;
+import cosc.brocku.mapmood.data.repository.MoodNoteDatabase;
 
 /**
  * The MapFragment class displays a Google Map interface to the user, shows current location,
@@ -111,7 +119,7 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
     /**
      * A helper for interacting with the database containing MoodNotes.
      */
-    private MoodNoteDBHelper moodNoteDBHelper;
+    private MoodNoteDao moodNoteDao;
     
     /**
      * Root view for displaying Snackbars
@@ -177,6 +185,9 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
                         }
                     }
                 });
+
+        // Initialize Room database and DAO instead of MoodNoteDBHelper
+        moodNoteDao = MoodNoteDatabase.getInstance(requireContext()).moodNoteDao();
     }
 
     /**
@@ -188,7 +199,6 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
     @Override
     public void onMapReady(@NonNull GoogleMap googleMap) {
         mMap = googleMap;
-        moodNoteDBHelper = new MoodNoteDBHelper(requireContext());
         mMap.setOnMarkerClickListener(this);
         mMap.setOnMapClickListener(this);
 
@@ -348,16 +358,19 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
     }
 
     /**
-     * Loads MoodNote entries from the database and displays them as pins on the map.
+     * Loads all mood notes from the database and adds them as markers on the map.
      */
     public void loadNotesToPins() {
-        if (mMap == null || moodNoteDBHelper == null) {
+        if (mMap == null) {
             return;
         }
 
+        // Clear existing markers to avoid duplicates
         mMap.clear();
 
-        List<MoodNote> moodNotes = moodNoteDBHelper.getAllMoodNotes();
+        // Get all mood notes from the database using Room DAO instead of DBHelper
+        List<MoodNote> moodNotes = moodNoteDao.getAllMoodNotes();
+        
         if (moodNotes.isEmpty()) {
             return;
         }
@@ -458,18 +471,44 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
 
         // If the MoodNote has an image, use it as the marker icon
         if (moodNote.getPathToImage() != null && !moodNote.getPathToImage().isEmpty()) {
-            Bitmap bitmap = BitmapFactory.decodeFile(moodNote.getPathToImage());
-            if (bitmap != null) {
-                // Scale the bitmap to 100dp x 100dp for marker icon
-                bitmap = Bitmap.createScaledBitmap(bitmap, 100, 100, true);
-                markerOptions.icon(BitmapDescriptorFactory.fromBitmap(bitmap));
-            }
-        }
+            // Using Glide to load the image asynchronously
+            Glide.with(requireContext())
+                .asBitmap()
+                .load(new File(moodNote.getPathToImage()))
+                .centerCrop()
+                .override(100, 100)
+                .into(new CustomTarget<Bitmap>() {
+                    @Override
+                    public void onResourceReady(@NonNull Bitmap resource, @Nullable Transition<? super Bitmap> transition) {
+                        // Use the loaded bitmap for the marker icon
+                        markerOptions.icon(BitmapDescriptorFactory.fromBitmap(resource));
+                        
+                        // Add the marker on the main thread
+                        new Handler(Looper.getMainLooper()).post(() -> {
+                            Marker marker = mMap.addMarker(markerOptions);
+                            if (marker != null) {
+                                marker.setTag(moodNote.getId());
+                            }
+                        });
+                    }
 
-        // Add the marker and store the MoodNote ID in the marker's tag
-        Marker marker = mMap.addMarker(markerOptions);
-        if (marker != null) {
-            marker.setTag(moodNote.getId());
+                    @Override
+                    public void onLoadCleared(@Nullable Drawable placeholder) {
+                        // Add a default marker if the image load is cleared
+                        new Handler(Looper.getMainLooper()).post(() -> {
+                            Marker marker = mMap.addMarker(markerOptions);
+                            if (marker != null) {
+                                marker.setTag(moodNote.getId());
+                            }
+                        });
+                    }
+                });
+        } else {
+            // Add the marker without a custom icon
+            Marker marker = mMap.addMarker(markerOptions);
+            if (marker != null) {
+                marker.setTag(moodNote.getId());
+            }
         }
     }
 
@@ -482,8 +521,8 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
             return;
         }
 
-        // Get all MoodNotes to build camera bounds
-        List<MoodNote> moodNotes = moodNoteDBHelper.getAllMoodNotes();
+        // Get all MoodNotes to build camera bounds using Room DAO instead of DBHelper
+        List<MoodNote> moodNotes = moodNoteDao.getAllMoodNotes();
         if (moodNotes.isEmpty()) {
             centerMapOnCurrentLocation();
             return;
@@ -569,9 +608,9 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
             return false;
         }
 
-        // Retrieve the MoodNote from the database
+        // Retrieve the MoodNote from the database using Room DAO instead of DBHelper
         int moodNoteId = (int) marker.getTag();
-        MoodNote moodNote = moodNoteDBHelper.getMoodNoteById(moodNoteId);
+        MoodNote moodNote = moodNoteDao.getMoodNoteById(moodNoteId);
 
         if (moodNote != null) {
             // Open the AddEditMoodNote activity to edit the MoodNote

@@ -2,8 +2,6 @@ package cosc.brocku.mapmood;
 
 // Imports
 import android.content.Context;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -15,6 +13,11 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
+import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
+import com.bumptech.glide.request.RequestOptions;
+
+import java.io.File;
 import java.text.Format;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -62,19 +65,27 @@ public class NoteViewAdapter extends ArrayAdapter<MoodNote> {
         if (note != null) {
             // Set up ImageView for the MoodNote's image
             ImageView noteImage = currentItemView.findViewById(R.id.pic);
+            
+            // Configure Glide request options
+            RequestOptions requestOptions = new RequestOptions()
+                .placeholder(R.drawable.default_image_preview)
+                .error(R.drawable.default_image_preview)
+                .diskCacheStrategy(DiskCacheStrategy.ALL)
+                .centerCrop()
+                .override(150, 150);
+            
+            // Load image with Glide
             if (note.getPathToImage() != null && !note.getPathToImage().isEmpty()) {
-                Bitmap bitmap = BitmapFactory.decodeFile(note.getPathToImage());
-                if (bitmap != null) {
-                    // Resize the bitmap to fit the ImageView
-                    bitmap = Bitmap.createScaledBitmap(bitmap, 150, 150, true);
-                    noteImage.setImageBitmap(bitmap);
-                } else {
-                    // Set a default image if the bitmap couldn't be decoded
-                    noteImage.setImageResource(R.drawable.default_image_preview); // Ensure you have a default_image_preview in drawable
-                }
+                Glide.with(getContext())
+                    .load(new File(note.getPathToImage()))
+                    .apply(requestOptions)
+                    .into(noteImage);
             } else {
-                // Set a default image if the path is null or empty
-                noteImage.setImageResource(R.drawable.default_image_preview); // Ensure you have a default_image_preview in drawable
+                // Load default image when path is null or empty
+                Glide.with(getContext())
+                    .load(R.drawable.default_image_preview)
+                    .apply(requestOptions)
+                    .into(noteImage);
             }
 
             // Set the title of the MoodNote

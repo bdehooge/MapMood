@@ -34,6 +34,34 @@ This guide provides information for developers working on the MapMood codebase.
 
 Use the standard Android Studio build process. Ensure the required Android SDK versions are installed, as specified in `app/build.gradle`.
 
+### Build Improvements
+
+- **Java Compatibility**: The project uses Java 11 compatibility for both source and target in `compileOptions`. This ensures compatibility with modern Android tooling while avoiding deprecation warnings.
+  
+- **Required Hardware Features**: The app correctly declares optional hardware features in the manifest. For example:
+  ```xml
+  <uses-permission android:name="android.permission.CAMERA" />
+  <uses-feature android:name="android.hardware.camera" android:required="false" />
+  ```
+  This ensures devices without cameras can still install the app from Google Play.
+
+- **Room Entity Optimization**: The `MoodNote` entity class follows Room best practices:
+  - Uses `@Ignore` annotation to mark non-primary constructors
+  - Maintains consistent primitive types between fields and getter/setter methods
+  - Properly documents all fields and methods for maintainability
+
+- **Gradle Commands**: Common Gradle commands for the project:
+  ```bash
+  # Clean and build
+  ./gradlew clean build
+  
+  # Stop any running Gradle daemons
+  ./gradlew --stop
+  
+  # Build specific variant
+  ./gradlew assembleDebug
+  ```
+
 ## 🧪 Testing
 
 - **Unit Tests**: Located in `app/src/test`. Run via Android Studio's test runner or with the command:

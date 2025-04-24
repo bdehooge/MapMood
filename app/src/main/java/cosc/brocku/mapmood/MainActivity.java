@@ -14,6 +14,9 @@ import android.view.MenuItem;
 import android.widget.Button;
 import android.widget.Toast;
 
+import cosc.brocku.mapmood.data.repository.MoodNoteDao;
+import cosc.brocku.mapmood.data.repository.MoodNoteDatabase;
+
 /**
  * The main activity of the MapMood application.
  * This activity manages the display and interaction of map and notes fragments,
@@ -32,9 +35,9 @@ public class MainActivity extends AppCompatActivity {
     private Fragment noteViewFragment;
 
     /**
-     * Helper class for database operations related to MoodNotes.
+     * Data Access Object for interacting with the database.
      */
-    private MoodNoteDBHelper moodNoteDBHelper;
+    private MoodNoteDao moodNoteDao;
 
     /**
      * Called when the activity is first created.
@@ -68,8 +71,8 @@ public class MainActivity extends AppCompatActivity {
         Button buttonMapView = findViewById(R.id.buttonMapView);
         Button buttonListView = findViewById(R.id.buttonListView);
 
-        // Initialize the database helper
-        moodNoteDBHelper = new MoodNoteDBHelper(this);
+        // Initialize the Room database and DAO
+        moodNoteDao = MoodNoteDatabase.getInstance(this).moodNoteDao();
 
         // Set default fragment if first time
         if (savedInstanceState == null) {
@@ -135,8 +138,8 @@ public class MainActivity extends AppCompatActivity {
                     .setMessage("Do you really want to delete all MoodNotes?")
                     .setIcon(android.R.drawable.ic_dialog_alert)
                     .setPositiveButton(android.R.string.yes, (dialog, whichButton) -> {
-                        // Delete all MoodNotes from the database
-                        moodNoteDBHelper.deleteAllMoodNotes();
+                        // Delete all MoodNotes from the database using Room DAO
+                        moodNoteDao.deleteAll();
                         // Show a toast message confirming deletion
                         Toast.makeText(MainActivity.this, "All MoodNotes deleted.", Toast.LENGTH_SHORT).show();
 
