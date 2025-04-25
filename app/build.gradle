@@ -17,8 +17,17 @@ android {
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         
-        // Configure Maps API key from local.properties
-        manifestPlaceholders = [MAPS_API_KEY: project.properties['MAPS_API_KEY'] ?: ""]
+        // Configure Maps API key from local.properties - corrected approach
+        def localProperties = new Properties()
+        def localPropertiesFile = rootProject.file('local.properties')
+        if (localPropertiesFile.exists()) {
+            localPropertiesFile.withReader('UTF-8') { reader ->
+                localProperties.load(reader)
+            }
+        }
+        
+        def mapsApiKey = localProperties.getProperty('MAPS_API_KEY') ?: ""
+        manifestPlaceholders = [MAPS_API_KEY: mapsApiKey]
 
         // Room schema export location
         javaCompileOptions {
