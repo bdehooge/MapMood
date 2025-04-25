@@ -449,7 +449,7 @@ public class LibrariesForLibsInPluginsBlock extends AbstractExternalDependencyFa
         public Provider<String> getActivity() { return getVersion("activity"); }
 
         /**
-         * Version alias <b>agp</b> with value <b>8.7.0</b>
+         * Version alias <b>agp</b> with value <b>8.2.2</b>
          * <p>
          * If the version is a rich version and cannot be represented as a
          * single version string, an empty string is returned.
@@ -517,16 +517,6 @@ public class LibrariesForLibsInPluginsBlock extends AbstractExternalDependencyFa
          * This version was declared in catalog libs.versions.toml
          */
         public Provider<String> getJunitVersion() { return getVersion("junitVersion"); }
-
-        /**
-         * Version alias <b>kotlin</b> with value <b>1.9.20</b>
-         * <p>
-         * If the version is a rich version and cannot be represented as a
-         * single version string, an empty string is returned.
-         * <p>
-         * This version was declared in catalog libs.versions.toml
-         */
-        public Provider<String> getKotlin() { return getVersion("kotlin"); }
 
         /**
          * Version alias <b>material</b> with value <b>1.12.0</b>
@@ -612,7 +602,6 @@ public class LibrariesForLibsInPluginsBlock extends AbstractExternalDependencyFa
 
     public static class PluginAccessors extends PluginFactory {
         private final AndroidPluginAccessors paccForAndroidPluginAccessors = new AndroidPluginAccessors(providers, config);
-        private final KotlinPluginAccessors paccForKotlinPluginAccessors = new KotlinPluginAccessors(providers, config);
 
         public PluginAccessors(ProviderFactory providers, DefaultVersionCatalog config) { super(providers, config); }
 
@@ -621,13 +610,6 @@ public class LibrariesForLibsInPluginsBlock extends AbstractExternalDependencyFa
          */
         public AndroidPluginAccessors getAndroid() {
             return paccForAndroidPluginAccessors;
-        }
-
-        /**
-         * Group of plugins at <b>plugins.kotlin</b>
-         */
-        public KotlinPluginAccessors getKotlin() {
-            return paccForKotlinPluginAccessors;
         }
 
     }
@@ -643,20 +625,6 @@ public class LibrariesForLibsInPluginsBlock extends AbstractExternalDependencyFa
          * This plugin was declared in catalog libs.versions.toml
          */
         public Provider<PluginDependency> getApplication() { return createPlugin("android.application"); }
-
-    }
-
-    public static class KotlinPluginAccessors extends PluginFactory {
-
-        public KotlinPluginAccessors(ProviderFactory providers, DefaultVersionCatalog config) { super(providers, config); }
-
-        /**
-         * Plugin provider for <b>kotlin.android</b> with plugin id <b>org.jetbrains.kotlin.android</b> and
-         * with version reference <b>kotlin</b>
-         * <p>
-         * This plugin was declared in catalog libs.versions.toml
-         */
-        public Provider<PluginDependency> getAndroid() { return createPlugin("kotlin.android"); }
 
     }
 

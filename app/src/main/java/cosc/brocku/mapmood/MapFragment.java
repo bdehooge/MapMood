@@ -39,6 +39,7 @@ import com.google.android.gms.location.LocationCallback;
 import com.google.android.gms.location.LocationRequest;
 import com.google.android.gms.location.LocationResult;
 import com.google.android.gms.location.LocationServices;
+import com.google.android.gms.location.Priority;
 import com.google.android.gms.maps.CameraUpdateFactory;
 import com.google.android.gms.maps.GoogleMap;
 import com.google.android.gms.maps.OnMapReadyCallback;
@@ -53,6 +54,8 @@ import com.google.android.material.snackbar.Snackbar;
 
 import java.io.File;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import cosc.brocku.mapmood.data.repository.MoodNoteDao;
 import cosc.brocku.mapmood.data.repository.MoodNoteDatabase;
@@ -125,6 +128,16 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
      * Root view for displaying Snackbars
      */
     private View rootView;
+    
+    /**
+     * ExecutorService for running background tasks.
+     */
+    private ExecutorService executorService;
+    
+    /**
+     * Handler for posting actions back to the main thread.
+     */
+    private Handler mainThreadHandler;
 
     @Nullable
     @Override
@@ -144,6 +157,10 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
+        
+        // Initialize ExecutorService and Handler
+        executorService = Executors.newSingleThreadExecutor();
+        mainThreadHandler = new Handler(Looper.getMainLooper());
         
         // Store root view for Snackbars
         rootView = view;
@@ -321,11 +338,11 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
             return;
         }
         
-        LocationRequest mLocationRequest = LocationRequest.create();
-        mLocationRequest.setPriority(LocationRequest.PRIORITY_HIGH_ACCURACY);
-        mLocationRequest.setInterval(0);
-        mLocationRequest.setFastestInterval(0);
-        mLocationRequest.setNumUpdates(1);
+        LocationRequest mLocationRequest = new LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY)
+            .setIntervalMillis(0)
+            .setMinUpdateIntervalMillis(0)
+            .setMaxUpdates(1)
+            .build();
 
         mFusedLocationClient.requestLocationUpdates(
                 mLocationRequest,
@@ -365,23 +382,35 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
             return;
         }
 
-        // Clear existing markers to avoid duplicates
-        mMap.clear();
-
-        // Get all mood notes from the database using Room DAO instead of DBHelper
-        List<MoodNote> moodNotes = moodNoteDao.getAllMoodNotes();
-        
-        if (moodNotes.isEmpty()) {
-            return;
-        }
-
-        // Add each MoodNote as a marker on the map
-        for (MoodNote moodNote : moodNotes) {
-            addMoodNoteMarker(moodNote);
-        }
-
-        // Adjust the camera to include all markers
-        adjustCameraToIncludeAllMarkers();
+        // Execute database query on a background thread
+        executorService.execute(() -> {
+            try {
+                // Get all mood notes from the database using Room DAO
+                List<MoodNote> moodNotes = moodNoteDao.getAllMoodNotes();
+                
+                // Post UI updates back to the main thread
+                mainThreadHandler.post(() -> {
+                    // Clear existing markers to avoid duplicates
+                    mMap.clear();
+                    
+                    if (moodNotes.isEmpty()) {
+                        return;
+                    }
+                    
+                    // Add each MoodNote as a marker on the map
+                    for (MoodNote moodNote : moodNotes) {
+                        addMoodNoteMarker(moodNote);
+                    }
+                    
+                    // Adjust the camera to include all markers
+                    adjustCameraToIncludeAllMarkers();
+                });
+            } catch (Exception e) {
+                // Handle database operation errors
+                mainThreadHandler.post(() -> 
+                    showToast("Error loading MoodNotes: " + e.getMessage()));
+            }
+        });
     }
 
     /**
@@ -484,7 +513,7 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
                         markerOptions.icon(BitmapDescriptorFactory.fromBitmap(resource));
                         
                         // Add the marker on the main thread
-                        new Handler(Looper.getMainLooper()).post(() -> {
+                        mainThreadHandler.post(() -> {
                             Marker marker = mMap.addMarker(markerOptions);
                             if (marker != null) {
                                 marker.setTag(moodNote.getId());
@@ -495,7 +524,7 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
                     @Override
                     public void onLoadCleared(@Nullable Drawable placeholder) {
                         // Add a default marker if the image load is cleared
-                        new Handler(Looper.getMainLooper()).post(() -> {
+                        mainThreadHandler.post(() -> {
                             Marker marker = mMap.addMarker(markerOptions);
                             if (marker != null) {
                                 marker.setTag(moodNote.getId());
@@ -521,49 +550,62 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
             return;
         }
 
-        // Get all MoodNotes to build camera bounds using Room DAO instead of DBHelper
-        List<MoodNote> moodNotes = moodNoteDao.getAllMoodNotes();
-        if (moodNotes.isEmpty()) {
-            centerMapOnCurrentLocation();
-            return;
-        }
-
-        // Create a LatLngBounds.Builder to include all markers
-        LatLngBounds.Builder builder = new LatLngBounds.Builder();
-        boolean hasValidCoordinates = false;
-
-        // Add each MoodNote's position to the bounds
-        for (MoodNote note : moodNotes) {
-            double lat = note.getLatitude();
-            double lng = note.getLongitude();
-            
-            if (isValidCoordinate(lat, lng)) {
-                builder.include(new LatLng(lat, lng));
-                hasValidCoordinates = true;
-            }
-        }
-
-        // Include current location in bounds if available
-        if (currentLocation != null) {
-            builder.include(currentLocation);
-            hasValidCoordinates = true;
-        }
-
-        // If there are valid coordinates, adjust the camera
-        if (hasValidCoordinates) {
+        // Execute database query on a background thread
+        executorService.execute(() -> {
             try {
-                // Create bounds with all coordinates
-                LatLngBounds bounds = builder.build();
-                // Adjust the camera with padding (100dp) and animate the change
-                mMap.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 100));
+                // Get all MoodNotes to build camera bounds using Room DAO
+                List<MoodNote> moodNotes = moodNoteDao.getAllMoodNotes();
+                
+                // Post UI updates back to the main thread
+                mainThreadHandler.post(() -> {
+                    if (moodNotes.isEmpty()) {
+                        centerMapOnCurrentLocation();
+                        return;
+                    }
+                    
+                    // Create a LatLngBounds.Builder to include all markers
+                    LatLngBounds.Builder builder = new LatLngBounds.Builder();
+                    boolean hasValidCoordinates = false;
+                    
+                    // Add each MoodNote's position to the bounds
+                    for (MoodNote note : moodNotes) {
+                        double lat = note.getLatitude();
+                        double lng = note.getLongitude();
+                        
+                        if (isValidCoordinate(lat, lng)) {
+                            builder.include(new LatLng(lat, lng));
+                            hasValidCoordinates = true;
+                        }
+                    }
+                    
+                    // Include current location in bounds if available
+                    if (currentLocation != null) {
+                        builder.include(currentLocation);
+                        hasValidCoordinates = true;
+                    }
+                    
+                    // If there are valid coordinates, adjust the camera
+                    if (hasValidCoordinates) {
+                        try {
+                            // Create bounds with all coordinates
+                            LatLngBounds bounds = builder.build();
+                            // Adjust the camera with padding (100dp) and animate the change
+                            mMap.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 100));
+                        } catch (Exception e) {
+                            // If bounds calculation fails, center on current location instead
+                            centerMapOnCurrentLocation();
+                        }
+                    } else {
+                        // If there are no valid coordinates, center on current location
+                        centerMapOnCurrentLocation();
+                    }
+                });
             } catch (Exception e) {
-                // If bounds calculation fails, center on current location instead
-                centerMapOnCurrentLocation();
+                // Handle database operation errors
+                mainThreadHandler.post(() -> 
+                    showToast("Error adjusting camera: " + e.getMessage()));
             }
-        } else {
-            // If there are no valid coordinates, center on current location
-            centerMapOnCurrentLocation();
-        }
+        });
     }
 
     /**
@@ -608,19 +650,33 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
             return false;
         }
 
-        // Retrieve the MoodNote from the database using Room DAO instead of DBHelper
+        // Retrieve the MoodNote from the database on a background thread
         int moodNoteId = (int) marker.getTag();
-        MoodNote moodNote = moodNoteDao.getMoodNoteById(moodNoteId);
-
-        if (moodNote != null) {
-            // Open the AddEditMoodNote activity to edit the MoodNote
-            Intent intent = new Intent(getActivity(), AddEditMoodNote.class);
-            intent.putExtra("MoodNote", moodNote);
-            addEditMoodNoteLauncher.launch(intent);
-            return true;
-        }
-
-        return false;
+        
+        executorService.execute(() -> {
+            try {
+                // Retrieve the MoodNote from the database using Room DAO
+                MoodNote moodNote = moodNoteDao.getMoodNoteById(moodNoteId);
+                
+                // Post UI updates back to the main thread
+                mainThreadHandler.post(() -> {
+                    if (moodNote != null) {
+                        // Open the AddEditMoodNote activity to edit the MoodNote
+                        Intent intent = new Intent(getActivity(), AddEditMoodNote.class);
+                        intent.putExtra("MoodNote", moodNote);
+                        addEditMoodNoteLauncher.launch(intent);
+                    } else {
+                        showToast("MoodNote not found.");
+                    }
+                });
+            } catch (Exception e) {
+                // Handle database operation errors
+                mainThreadHandler.post(() -> 
+                    showToast("Error retrieving MoodNote: " + e.getMessage()));
+            }
+        });
+        
+        return true;
     }
     
     /**
@@ -630,6 +686,18 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
      */
     private void showToast(String message) {
         Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show();
+    }
+
+    /**
+     * Clean up resources when the fragment is destroyed.
+     */
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        // Shutdown the executor service to prevent memory leaks
+        if (executorService != null && !executorService.isShutdown()) {
+            executorService.shutdown();
+        }
     }
 }
 

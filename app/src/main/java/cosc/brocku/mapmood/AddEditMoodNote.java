@@ -9,12 +9,18 @@ import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.graphics.drawable.Drawable;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
+import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.Menu;
@@ -36,6 +42,7 @@ import androidx.core.content.ContextCompat;
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.bumptech.glide.request.RequestOptions;
+import com.bumptech.glide.request.target.CustomTarget;
 import com.bumptech.glide.request.target.SimpleTarget;
 import com.bumptech.glide.request.transition.Transition;
 import com.google.android.material.snackbar.Snackbar;
@@ -45,9 +52,13 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Date;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import cosc.brocku.mapmood.data.repository.MoodNoteDao;
 import cosc.brocku.mapmood.data.repository.MoodNoteDatabase;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 
 /**
  * Activity for adding or editing a MoodNote, which includes a title, content, location, and an optional image.
@@ -55,16 +66,7 @@ import cosc.brocku.mapmood.data.repository.MoodNoteDatabase;
 public class AddEditMoodNote extends AppCompatActivity {
 
     // Request codes
-
-    /**
-     * Request code for taking a photo with the camera.
-     */
-    private static final int REQUEST_TAKE_PHOTO = 1;
-
-    /**
-     * Request code for picking a photo from the gallery.
-     */
-    private static final int REQUEST_PICK_PHOTO = 2;
+    // These constants are now only used for permission requests, not for activity results
 
     /**
      * Request code for location permissions.
@@ -137,6 +139,26 @@ public class AddEditMoodNote extends AppCompatActivity {
 
     // Root view for displaying Snackbars
     private View rootView;
+    
+    /**
+     * ExecutorService for running background tasks.
+     */
+    private ExecutorService executorService;
+    
+    /**
+     * Handler for posting actions back to the main thread.
+     */
+    private Handler mainThreadHandler;
+
+    /**
+     * ActivityResultLauncher for handling camera intent results.
+     */
+    private ActivityResultLauncher<Intent> takePictureLauncher;
+
+    /**
+     * ActivityResultLauncher for handling gallery intent results.
+     */
+    private ActivityResultLauncher<Intent> pickImageLauncher;
 
     /**
      * Initializes the activity, sets up the UI components, and handles intent data for adding or editing a MoodNote.
@@ -148,6 +170,13 @@ public class AddEditMoodNote extends AppCompatActivity {
         // Initialize the activity
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_add_edit_mood_note);
+
+        // Initialize ExecutorService and Handler
+        executorService = Executors.newSingleThreadExecutor();
+        mainThreadHandler = new Handler(Looper.getMainLooper());
+
+        // Initialize ActivityResultLaunchers
+        registerActivityResultLaunchers();
 
         // Set the icon in the action bar
         if (getSupportActionBar() != null) {
@@ -177,7 +206,15 @@ public class AddEditMoodNote extends AppCompatActivity {
         longitudeTextView.setText("Current Longitude: " + longitude);
 
         // Handle "MoodNote" extra if present (for editing)
-        MoodNote moodNoteParcel = getIntent().getParcelableExtra("MoodNote");
+        MoodNote moodNoteParcel = null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            moodNoteParcel = getIntent().getParcelableExtra("MoodNote", MoodNote.class);
+        } else {
+            @SuppressWarnings("deprecation")
+            MoodNote parcel = getIntent().getParcelableExtra("MoodNote");
+            moodNoteParcel = parcel;
+        }
+        
         if (moodNoteParcel != null) {
             // Set the values of the MoodNote to the UI components
             moodNoteId = moodNoteParcel.getId();
@@ -200,11 +237,23 @@ public class AddEditMoodNote extends AppCompatActivity {
                     .apply(new RequestOptions()
                         .diskCacheStrategy(DiskCacheStrategy.ALL)
                         .centerCrop())
-                    .into(new SimpleTarget<Bitmap>() {
+                    .into(imagePreview);
+                
+                // We'll also load the bitmap for use in edit operations
+                Glide.with(this)
+                    .asBitmap()
+                    .load(new File(pathToImage))
+                    .apply(new RequestOptions()
+                        .diskCacheStrategy(DiskCacheStrategy.ALL))
+                    .into(new CustomTarget<Bitmap>() {
                         @Override
                         public void onResourceReady(@NonNull Bitmap resource, @Nullable Transition<? super Bitmap> transition) {
-                            imagePreview.setImageBitmap(resource);
                             imagePreviewBitmap = resource;
+                        }
+                        
+                        @Override
+                        public void onLoadCleared(@Nullable Drawable placeholder) {
+                            // Not needed
                         }
                     });
             }
@@ -225,49 +274,70 @@ public class AddEditMoodNote extends AppCompatActivity {
     }
 
     /**
-     * Handles the result from activities started for a result, such as taking a photo or picking an image.
-     *
-     * @param requestCode The integer request code originally supplied to startActivityForResult().
-     * @param resultCode  The integer result code returned by the child activity.
-     * @param data        An Intent, which can return result data to the caller.
+     * Registers ActivityResultLaunchers for camera and gallery intents.
      */
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        // Check if the result is OK
-        if (resultCode == RESULT_OK) {
-            if (requestCode == REQUEST_TAKE_PHOTO) {
-                // Get the image from the intent
-                Bundle extras = data.getExtras();
-                if (extras != null) {
-                    // Store the image bitmap
-                    imagePreviewBitmap = (Bitmap) extras.get("data");
-
-                    // Set the image preview
-                    imagePreview.setImageBitmap(imagePreviewBitmap);
-                }
-
-            } else if (requestCode == REQUEST_PICK_PHOTO) {
-                // Get the image from the intent
-                Uri imageUri = data.getData();
-                if (imageUri != null) {
-                    // Load the image with Glide
-                    Glide.with(this)
-                        .asBitmap()
-                        .load(imageUri)
-                        .apply(new RequestOptions()
-                            .diskCacheStrategy(DiskCacheStrategy.ALL)
-                            .centerCrop())
-                        .into(new SimpleTarget<Bitmap>() {
-                            @Override
-                            public void onResourceReady(@NonNull Bitmap resource, @Nullable Transition<? super Bitmap> transition) {
-                                imagePreview.setImageBitmap(resource);
-                                imagePreviewBitmap = resource;
+    private void registerActivityResultLaunchers() {
+        // ActivityResultLauncher for camera
+        takePictureLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() == RESULT_OK) {
+                        Intent data = result.getData();
+                        if (data != null && data.getExtras() != null) {
+                            // Store the image bitmap
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                imagePreviewBitmap = data.getExtras().getParcelable("data", Bitmap.class);
+                            } else {
+                                @SuppressWarnings("deprecation")
+                                Bitmap bitmap = (Bitmap) data.getExtras().get("data");
+                                imagePreviewBitmap = bitmap;
                             }
-                        });
-                }
-            }
-        }
+
+                            // Set the image preview
+                            if (imagePreviewBitmap != null) {
+                                imagePreview.setImageBitmap(imagePreviewBitmap);
+                            }
+                        }
+                    }
+                });
+
+        // ActivityResultLauncher for gallery
+        pickImageLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() == RESULT_OK) {
+                        Intent data = result.getData();
+                        if (data != null) {
+                            Uri imageUri = data.getData();
+                            if (imageUri != null) {
+                                // Load the image with Glide
+                                Glide.with(this)
+                                    .asBitmap()
+                                    .load(imageUri)
+                                    .apply(new RequestOptions()
+                                        .diskCacheStrategy(DiskCacheStrategy.ALL)
+                                        .centerCrop())
+                                    .into(imagePreview);
+                                    
+                                // We'll also get the bitmap for use in edit operations
+                                Glide.with(AddEditMoodNote.this)
+                                    .asBitmap()
+                                    .load(imageUri)
+                                    .into(new CustomTarget<Bitmap>() {
+                                        @Override
+                                        public void onResourceReady(@NonNull Bitmap resource, @Nullable Transition<? super Bitmap> transition) {
+                                            imagePreviewBitmap = resource;
+                                        }
+                                        
+                                        @Override
+                                        public void onLoadCleared(@Nullable Drawable placeholder) {
+                                            // Not needed
+                                        }
+                                    });
+                            }
+                        }
+                    }
+                });
     }
 
     /**
@@ -439,29 +509,65 @@ public class AddEditMoodNote extends AppCompatActivity {
             return;
         }
 
-        // Save the image in the internal storage of the phone
-        pathToImage = saveImageToInternalAppStorage(imagePreviewBitmap);
+        // Run the image saving and DB operations on a background thread
+        executorService.execute(() -> {
+            // Save the image in the internal storage of the phone
+            String imagePath = null;
+            if (imagePreviewBitmap != null) {
+                imagePath = saveImageToInternalAppStorage(imagePreviewBitmap);
+                // If image saving failed, show error and return
+                if (imagePath == null) {
+                    mainThreadHandler.post(() -> showToast("Failed to save image"));
+                    return;
+                }
+            }
+            
+            // Store the final image path for use in creating MoodNote
+            final String pathToImage = imagePath;
+            
+            // Create the moodNote to save in the database
+            MoodNote moodNote = new MoodNote(moodNoteId, title, content, date, pathToImage, currentLatitude, currentLongitude);
 
-        // Create the moodNote to save in the database
-        MoodNote moodNote = new MoodNote(moodNoteId, title, content, date, pathToImage, currentLatitude, currentLongitude);
-
-        // Depending on the moodNoteId we will either add or update the mood note
-        if (moodNoteId == -1) {
-            // Insert new mood note using Room DAO
-            moodNoteDao.insert(moodNote);
-            showToast("MoodNote added successfully!");
-        } else {
-            // Update existing mood note using Room DAO
-            moodNoteDao.update(moodNote);
-            showToast("MoodNote updated successfully!");
-        }
-
-        // Return the MoodNote to the calling activity (optional)
-        Intent resultIntent = new Intent();
-        resultIntent.putExtra("MoodNote", moodNote);
-        setResult(Activity.RESULT_OK, resultIntent);
-        // Finish the activity
-        finish();
+            try {
+                // Depending on the moodNoteId we will either add or update the mood note
+                if (moodNoteId == -1) {
+                    // Insert new mood note using Room DAO
+                    moodNoteDao.insert(moodNote);
+                    
+                    // Post success message and finish activity on the main thread
+                    mainThreadHandler.post(() -> {
+                        showToast("MoodNote added successfully!");
+                        
+                        // Return the MoodNote to the calling activity (optional)
+                        Intent resultIntent = new Intent();
+                        resultIntent.putExtra("MoodNote", moodNote);
+                        setResult(Activity.RESULT_OK, resultIntent);
+                        
+                        // Finish the activity
+                        finish();
+                    });
+                } else {
+                    // Update existing mood note using Room DAO
+                    moodNoteDao.update(moodNote);
+                    
+                    // Post success message and finish activity on the main thread
+                    mainThreadHandler.post(() -> {
+                        showToast("MoodNote updated successfully!");
+                        
+                        // Return the MoodNote to the calling activity (optional)
+                        Intent resultIntent = new Intent();
+                        resultIntent.putExtra("MoodNote", moodNote);
+                        setResult(Activity.RESULT_OK, resultIntent);
+                        
+                        // Finish the activity
+                        finish();
+                    });
+                }
+            } catch (Exception e) {
+                // Handle database operation errors
+                mainThreadHandler.post(() -> showToast("Error saving MoodNote: " + e.getMessage()));
+            }
+        });
     }
 
     // LOCATION
@@ -522,31 +628,74 @@ public class AddEditMoodNote extends AppCompatActivity {
         }
 
         try {
-            locationManager.requestSingleUpdate(LocationManager.GPS_PROVIDER, new LocationListener() {
-                @Override
-                public void onLocationChanged(@NonNull Location location) {
-                    currentLatitude = location.getLatitude();
-                    currentLongitude = location.getLongitude();
+            // Replace deprecated requestSingleUpdate with getCurrentLocation
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                // For Android 11+ use getCurrentLocation
+                locationManager.getCurrentLocation(
+                    LocationManager.GPS_PROVIDER,
+                    null,
+                    getMainExecutor(),
+                    location -> {
+                        currentLatitude = location.getLatitude();
+                        currentLongitude = location.getLongitude();
+                        // Update the TextViews with the fetched location
+                        latitudeTextView.setText(String.format("Current Latitude: %s", currentLatitude.toString()));
+                        longitudeTextView.setText(String.format("Current Longitude: %s", currentLongitude.toString()));
+                    }
+                );
+            } else {
+                // For older Android versions
+                Location lastKnownLocation = locationManager.getLastKnownLocation(LocationManager.GPS_PROVIDER);
+                if (lastKnownLocation != null) {
+                    currentLatitude = lastKnownLocation.getLatitude();
+                    currentLongitude = lastKnownLocation.getLongitude();
                     // Update the TextViews with the fetched location
                     latitudeTextView.setText(String.format("Current Latitude: %s", currentLatitude.toString()));
                     longitudeTextView.setText(String.format("Current Longitude: %s", currentLongitude.toString()));
-                }
+                } else {
+                    // If last known location is null, we need to request a new location
+                    // Register a location listener with a short timeout
+                    LocationListener locationListener = new LocationListener() {
+                        @Override
+                        public void onLocationChanged(@NonNull Location location) {
+                            currentLatitude = location.getLatitude();
+                            currentLongitude = location.getLongitude();
+                            // Update the TextViews with the fetched location
+                            latitudeTextView.setText(String.format("Current Latitude: %s", currentLatitude.toString()));
+                            longitudeTextView.setText(String.format("Current Longitude: %s", currentLongitude.toString()));
+                            
+                            // Remove updates after receiving location to avoid battery drain
+                            locationManager.removeUpdates(this);
+                        }
 
-                @Override
-                public void onStatusChanged(String provider, int status, Bundle extras) {
-                    // Deprecated method
-                }
+                        @Override
+                        public void onProviderEnabled(@NonNull String provider) {
+                            // No action needed
+                        }
 
-                @Override
-                public void onProviderEnabled(@NonNull String provider) {
-                    // No action needed
+                        @Override
+                        public void onProviderDisabled(@NonNull String provider) {
+                            showSnackbar("Location provider disabled");
+                            locationManager.removeUpdates(this);
+                        }
+                    };
+                    
+                    // Request location updates
+                    locationManager.requestLocationUpdates(
+                        LocationManager.GPS_PROVIDER, 
+                        0, 
+                        0, 
+                        locationListener, 
+                        Looper.getMainLooper()
+                    );
+                    
+                    // Set a timeout to stop listening after 10 seconds if no location is received
+                    new Handler(Looper.getMainLooper()).postDelayed(
+                        () -> locationManager.removeUpdates(locationListener), 
+                        10000 // 10 seconds timeout
+                    );
                 }
-
-                @Override
-                public void onProviderDisabled(@NonNull String provider) {
-                    showSnackbar("Location provider disabled");
-                }
-            }, null);
+            }
         } catch (Exception e) {
             showToast("Failed to get location.");
             e.printStackTrace();
@@ -584,13 +733,26 @@ public class AddEditMoodNote extends AppCompatActivity {
                     .setTitle("Delete this MoodNote?")
                     .setMessage("Do you really want to delete this MoodNote?")
                     .setIcon(android.R.drawable.ic_dialog_alert)
-                    .setPositiveButton(android.R.string.yes, (dialog, whichButton) -> {
-                        // Delete mood note using Room DAO
-                        moodNoteDao.deleteById(moodNoteId);
-                        showToast("MoodNote deleted.");
-                        finish();
+                    .setPositiveButton("Yes", (dialog, whichButton) -> {
+                        // Delete mood note on background thread
+                        executorService.execute(() -> {
+                            try {
+                                // Delete on background thread
+                                moodNoteDao.deleteById(moodNoteId);
+                                
+                                // Post success message and finish activity on main thread
+                                mainThreadHandler.post(() -> {
+                                    showToast("MoodNote deleted.");
+                                    finish();
+                                });
+                            } catch (Exception e) {
+                                // Handle database operation errors
+                                mainThreadHandler.post(() -> 
+                                    showToast("Error deleting MoodNote: " + e.getMessage()));
+                            }
+                        });
                     })
-                    .setNegativeButton(android.R.string.no, null)
+                    .setNegativeButton("No", null)
                     .show();
         }
         return true;
@@ -646,7 +808,7 @@ public class AddEditMoodNote extends AppCompatActivity {
     private void openCamera() {
         Intent takePictureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
         if (takePictureIntent.resolveActivity(getPackageManager()) != null) {
-            startActivityForResult(takePictureIntent, REQUEST_TAKE_PHOTO);
+            takePictureLauncher.launch(takePictureIntent);
         } else {
             showToast("No camera app available");
         }
@@ -687,7 +849,7 @@ public class AddEditMoodNote extends AppCompatActivity {
         // Open the gallery to pick an image
         Intent pickPhotoIntent = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
         pickPhotoIntent.setType("image/*");
-        startActivityForResult(pickPhotoIntent, REQUEST_PICK_PHOTO);
+        pickImageLauncher.launch(pickPhotoIntent);
     }
     
     /**
@@ -735,5 +897,17 @@ public class AddEditMoodNote extends AppCompatActivity {
             intent.setData(uri);
             startActivity(intent);
         });
+    }
+
+    /**
+     * Clean up resources when the activity is destroyed.
+     */
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        // Shutdown the executor service to prevent memory leaks
+        if (executorService != null && !executorService.isShutdown()) {
+            executorService.shutdown();
+        }
     }
 }

@@ -1,101 +1,56 @@
-# MapMood Improvement Tasks
+# DOCS/TASKS.md
 
-This file outlines tasks to improve the MapMood application based on the project review. Tasks are prioritized from P1 (Critical) to P4 (Low).
+# MapMood - Development Tasks & Improvements
 
-## P1 - Critical Security
+This file tracks pending tasks, bug fixes, and potential improvements for the MapMood application.
 
--   [x] **[P1]** Fix Hardcoded API Key: Remove the hardcoded Google Maps API key from `AndroidManifest.xml`. Implement secure handling using `local.properties` and `build.gradle` manifest placeholders as described in `README.md`. Update `AndroidManifest.xml` to use the placeholder (`${MAPS_API_KEY}`).
--   [x] **[P1]** Implement Runtime Permissions: Ensure proper runtime permission handling for location, camera, and storage access following Android 13+ granular permissions model.
--   [x] **[P1]** Secure Image Storage: Review image storage implementation to ensure stored images aren't accessible by other applications.
+## ❗ Critical Tasks
 
-## P2 - High Priority (Architecture & Performance)
+-   [x] **Implement Background Threading:** Move all Room database operations (`MoodNoteDao` calls in `MainActivity`, `AddEditMoodNote`, `NoteView`, `MapFragment`) off the main UI thread. Use `ExecutorService` and `Handler` for managing background work and posting results back to the UI thread. This is crucial to prevent ANRs (Application Not Responding).
+    -   [x] Background thread for `moodNoteDao.insert()` in `AddEditMoodNote`.
+    -   [x] Background thread for `moodNoteDao.update()` in `AddEditMoodNote`.
+    -   [x] Background thread for `moodNoteDao.deleteById()` in `AddEditMoodNote`.
+    -   [x] Background thread for `moodNoteDao.deleteAll()` in `MainActivity`.
+    -   [x] Background thread for `moodNoteDao.getAllMoodNotes()` in `NoteView` and `MapFragment`.
+    -   [x] Background thread for `moodNoteDao.getMoodNoteById()` in `MapFragment`.
+    -   [x] Background thread for image saving/resizing (`saveImageToInternalAppStorage`) in `AddEditMoodNote`.
 
-/*
-DO NOT DO!!!!!!!!!!!!
--   [ ] **[P2]** Implement Background Threading for I/O:
-    -   [ ] Move all `MoodNoteDBHelper` calls (or subsequent Room calls) off the main thread using Kotlin Coroutines (`viewModelScope`, `Dispatchers.IO`).
-    -   [ ] Move image file saving (`saveImageToInternalAppStorage`) off the main thread.
-    -   [ ] Move image file loading (`BitmapFactory.decodeFile`) in `NoteViewAdapter` and `MapFragment` off the main thread (preferably replace with an image loading library).
-*/
+## ✨ High Priority Improvements
 
--   [x] **[P2]** Migrate Database to Room:
-    -   [x] Add Room dependencies.
-    -   [x] Define `MoodNote` as a Room `@Entity`.
-    -   [x] Change `Date` field type to `Long` (timestamp) or use a `TypeConverter`. Update `MoodNote` class accordingly.
-    -   [x] Create a `MoodNoteDao` interface with CRUD methods annotated with `@Insert`, `@Update`, `@Delete`, `@Query`.
-    -   [x] Create a `RoomDatabase` subclass.
-    -   [x] Replace `MoodNoteDBHelper` usage with Room DAO calls.
--   [x] **[P2]** Implement Image Loading Library:
-    -   [x] Add Glide or Coil dependency.
-    -   [x] Replace `BitmapFactory.decodeFile` and manual `setImageBitmap` calls in `NoteViewAdapter` and `MapFragment` (for markers) with Glide/Coil loading calls.
--   [x] **[P2]** Implement Image Resizing on Save: Modify `AddEditMoodNote.saveImageToInternalAppStorage` to resize the `Bitmap` to reasonable dimensions/quality *before* compressing and saving the file.
--   [ ] **[P2]** Introduce ViewModels:
-    -   [ ] Add ViewModel dependencies (`androidx.lifecycle:lifecycle-viewmodel-ktx`).
-    -   [ ] Create `ViewModel` classes for `MapFragment`, `NoteView`, and potentially `AddEditMoodNote`.
-    -   [ ] Move data fetching logic (DB calls) and state management from Fragments/Activities into ViewModels.
-    -   [ ] Expose data to UI using `LiveData` or Kotlin `StateFlow`.
--   [ ] **[P2]** Implement Dependency Injection (Hilt):
-    -   [ ] Add Hilt dependencies and configure the application class.
-    -   [ ] Annotate Activities/Fragments with `@AndroidEntryPoint`.
-    -   [ ] Provide dependencies (like the Room Database instance, DAO) using Hilt modules (`@Module`, `@Provides`).
-    -   [ ] Inject dependencies into ViewModels (`@HiltViewModel`) and other classes using `@Inject`.
--   [ ] **[P2]** Implement Repository Pattern: Create repositories for data access (MoodNoteRepository) to abstract data sources and provide a clean API for ViewModels.
--   [ ] **[P2]** Memory Management: Implement memory leak detection (LeakCanary) and optimization for bitmap handling and fragment lifecycle management.
+-   [ ] **Replace `ListView` with `RecyclerView`:** Update `NoteView` and `NoteViewAdapter` to use `RecyclerView` for significantly better performance and memory efficiency, especially with images.
+-   [ ] **Refactor Architecture (Repository):** Introduce a Repository class (e.g., `MoodNoteRepository`) to abstract data access logic. Activities/Fragments should interact with the Repository, not directly with the `MoodNoteDao`. The Repository will handle the background threading internally.
+-   [x] **Migrate `startActivityForResult`:** Update `AddEditMoodNote` to use the `ActivityResultLauncher` API for handling camera and gallery intents instead of the deprecated `startActivityForResult`.
 
-## P3 - Medium Priority (Refactoring & Modernization)
+## 🧹 Code Cleanup & Refactoring
 
--   [ ] **[P3]** Migrate to Activity Result APIs: Replace the deprecated `onActivityResult` usage in `AddEditMoodNote` with `registerForActivityResult`.
--   [ ] **[P3]** Consistent Location Provider: Refactor `AddEditMoodNote` to use `FusedLocationProviderClient` instead of `LocationManager` for consistency with `MapFragment`.
--   [ ] **[P3]** Replace `ListView` with `RecyclerView`: Update `NoteView` and `NoteViewAdapter` to use `RecyclerView` for better performance, implementing the ViewHolder pattern. (Alternatively, migrate this screen to Jetpack Compose).
--   [ ] **[P3]** Remove Redundant Code: Delete unused `ButtonMapFragment`, `ButtonNotesFragment`, `MapViewActivity` classes and their associated layout files.
--   [ ] **[P3]** Improve Error Handling: Replace generic `RuntimeException` and basic `Toast` messages with more specific error handling, user-friendly messages (Snackbars/Dialogs), and potentially UI state representation (Loading/Success/Error).
--   [ ] **[P3]** Refactor Fragment Lifecycle Calls: Remove manual `fragment.onResume()` calls from `MainActivity`. Ensure fragments correctly handle their state within their own lifecycle methods.
--   [ ] **[P3]** (Optional but Recommended) Migrate to Kotlin: Gradually convert Java files to Kotlin, starting with data classes and moving towards Fragments/Activities/ViewModels.
--   [ ] **[P3]** Implement Navigation Component: Replace manual fragment transactions with the Navigation Component for more robust navigation between screens.
--   [ ] **[P3]** Add Structured Logging: Implement a consistent logging strategy with different log levels for debugging and production.
--   [ ] **[P3]** Implement Settings Screen: Create a settings screen for app preferences like map type, location accuracy preferences, and theme selection.
+-   [ ] **Remove Unused Code:**
+    -   [ ] Verify if `MapViewActivity.java` is unused and remove it.
+    -   [ ] Verify if `ButtonMapFragment.java` and `ButtonNotesFragment.java` are unused and remove them.
+    -   [ ] Remove the redundant `res/menu/menu/` directory if its contents are unused duplicates.
+-   [ ] **Clean `AndroidManifest.xml`:** Remove commented-out or unused component declarations (e.g., `MapViewActivity`).
+-   [ ] **Unify Location Providers:** Consider using only `FusedLocationProviderClient` in both `MapFragment` and `AddEditMoodNote` for consistency.
 
-## P4 - Low Priority (UI/UX, Testing, Dependencies, Docs)
+## 🚀 Medium Priority Improvements
 
--   [ ] **[P4]** Start Jetpack Compose Migration: (Aligns with `.cursorrules`)
-    -   [ ] Add Compose dependencies.
-    -   [ ] Start migrating simple UI elements or screens (e.g., `AddEditMoodNote` or `NoteView`) to Compose.
-    -   [ ] Implement Material 3 theming for Compose components.
--   [ ] **[P4]** Write Unit Tests:
-    -   [ ] Add JUnit/Mockito dependencies if needed.
-    -   [ ] Write unit tests for ViewModels (testing logic and state changes).
-    -   [ ] Write unit tests for any utility classes or complex logic.
--   [ ] **[P4]** Write Instrumented Tests:
-    -   [ ] Add Espresso/AndroidX Test dependencies.
-    -   [ ] Write tests for Room DAO operations.
-    -   [ ] Write basic UI tests for key user flows (adding a note, viewing the map/list).
--   [ ] **[P4]** Update Dependencies: Review dependencies in `app/build.gradle` and `libs.versions.toml` and update them to the latest stable versions.
--   [ ] **[P4]** Review Places API Usage: Determine if the `places` library is necessary. If so, integrate it properly; otherwise, remove the dependency.
--   [ ] **[P4]** Documentation Cleanup:
-    -   [ ] Ensure consistency between `LICENSE` file (Apache 2.0) and `README.md` license section.
-    -   [ ] Add actual screenshots to `README.md`.
-    -   [ ] Clean up the `res/menu/` directory, removing the duplicate `menu/` subfolder and any unused XML files.
-    -   [ ] Update `DOCS/ARCHITECTURE.md` to reflect the planned architecture (ViewModel, Room, Hilt, Coroutines).
--   [ ] **[P4]** Enhance UI/UX:
-    -   [ ] Implement proper loading indicators during data fetching.
-    -   [ ] Provide clearer feedback on actions (save, delete) using Snackbars.
-    -   [ ] Implement Dark Mode support thoroughly if desired.
--   [ ] **[P4]** Implement Accessibility Features:
-    -   [ ] Add content descriptions for all UI elements.
-    -   [ ] Ensure proper focus handling for screen readers.
-    -   [ ] Test with TalkBack and make necessary adjustments.
--   [ ] **[P4]** Create CI/CD Pipeline: Set up GitHub Actions or similar for automated build, test, and potentially release processes.
+-   [ ] **Refactor Architecture (ViewModel/LiveData):** Introduce `ViewModel` and `LiveData` (Java versions from Android Architecture Components) to manage UI-related data, handle lifecycle events more robustly, and further separate concerns. The `ViewModel` would interact with the `Repository`.
+-   [ ] **Improve Error Handling:** Implement more specific `try-catch` blocks (e.g., `IOException` for file operations, specific SQL exceptions if necessary) and provide clearer user feedback on errors.
+-   [ ] **Navigation Component:** Evaluate using the Jetpack Navigation Component for managing fragment transitions within `MainActivity`.
+-   [ ] **Map Clustering:** If performance becomes an issue with many map markers, implement marker clustering.
 
-## Future Features (From README Roadmap)
+## 🧪 Testing
 
--   [ ] Mood categorization and filtering
--   [ ] Cloud synchronization for notes
--   [ ] Custom map styles based on mood
--   [ ] Sharing capabilities for mood notes
--   [ ] Statistics and mood trends visualization
--   [ ] Offline maps support
--   [ ] Geofencing for location-based mood reminders
--   [ ] Integration with wearable devices for automatic mood tracking
--   [ ] Social features (optional sharing of mood data with trusted contacts)
--   [ ] Implement export/backup functionality for user data
--   [ ] Advanced search capabilities for mood notes (by date, location, keywords)
+-   [ ] **Increase Test Coverage:** Add more unit tests (especially if a Repository/ViewModel is added) and Espresso UI tests for key user flows.
+
+## 📚 Documentation
+
+-   [ ] **Update Architecture Docs:** Revise `ARCHITECTURE.md` if MVVM/Repository patterns are implemented.
+-   [ ] **Remove `Jetpack.md`:** Delete the `Jetpack.md` file as it pertains to Kotlin/Compose.
+-   [ ] **Add Screenshots:** Update `README.md` with actual application screenshots.
+
+## 💡 Low Priority / Future Ideas
+
+-   [ ] **Dependency Injection:** Integrate Hilt or Dagger 2 if the project complexity warrants it.
+-   [ ] **Enhanced Mood Features:** Add mood categorization, filtering, search, or basic statistics.
+-   [ ] **Cloud Sync/Backup:** Add an option to sync notes online.
+-   [ ] **UI/UX Enhancements:** Implement dark mode support more thoroughly, add custom map marker styles, improve animations/transitions.
+-   [ ] **Crash Reporting:** Integrate Firebase Crashlytics or another reporting tool.

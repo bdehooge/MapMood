@@ -1,145 +1,158 @@
-# MapMood
+# README.md
+# 🗺️ MapMood
 
-A mood journaling app for Android that associates notes with locations and optional images, viewable on a map and a list.
+MapMood is an Android application that allows users to create mood journal entries associated with specific geographic locations. Notes can include text descriptions and optional images, viewable on both an interactive map and a scrollable list.
 
-## Table of Contents
-- [Features](#features)
-- [Screenshots](#screenshots)
-- [Tech Stack & Dependencies](#tech-stack--dependencies)
-- [System Requirements](#system-requirements)
-- [Setup & Installation](#setup--installation)
-- [Usage](#usage)
-- [Known Issues/Limitations](#known-issueslimitations)
-- [Troubleshooting](#troubleshooting)
-- [Roadmap](#roadmap)
-- [Contributing](#contributing)
-- [License](#license)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
+<!-- Add other badges if applicable (e.g., build status, code coverage) -->
 
-## Features
+## 📚 Table of Contents
+- [✨ Features](#-features)
+- [📸 Screenshots](#-screenshots)
+- [🛠️ Tech Stack & Dependencies](#️-tech-stack--dependencies)
+- [⚙️ System Requirements](#️-system-requirements)
+- [🚀 Setup & Installation](#-setup--installation)
+- [▶️ Usage](#️-usage)
+- [⚠️ Known Issues/Limitations](#️-known-issueslimitations)
+- [❓ Troubleshooting](#-troubleshooting)
+- [🛣️ Roadmap](#️-roadmap)
+- [🤝 Contributing](#-contributing)
+- [📄 License](#-license)
 
-- **Map View:** See all your mood notes as pins on a Google Map
-- **List View:** Browse your mood notes in a list format
-- **Create & Edit:** Add new mood notes or edit existing ones
-- **Location-based:** Automatically captures your current location or select a location on the map
-- **Image Support:** Attach images to your mood notes from camera or gallery
-- **Material Design:** Clean, intuitive user interface
-- **Data Persistence:** All mood notes stored locally on device
+## ✨ Features
 
-## Screenshots
+-   **Map View:** Displays all mood notes as markers on an interactive Google Map. Allows adding new notes by tapping the map.
+-   **List View:** Provides a scrollable list of all mood notes with image previews, titles, and dates.
+-   **Create & Edit Notes:** A dedicated screen to add new mood notes or edit existing ones.
+-   **Location Integration:** Automatically captures the current location when adding a note, or uses the location tapped on the map. Displays note location coordinates.
+-   **Image Support:** Attach images to mood notes by taking a photo with the camera or selecting from the gallery. Images are stored securely in the app's private storage.
+-   **Image Optimization:** Images are resized before saving to optimize storage space and loading performance.
+-   **Data Persistence:** Mood notes are saved locally using the Room Persistence Library over SQLite.
+-   **Background Threading:** All database operations and image processing are performed on background threads to prevent UI freezing and ANRs.
+-   **Modern API Usage:** Implements ActivityResultLauncher for handling camera and gallery intents.
+-   **Material Design:** Utilizes Material Components for a clean and intuitive user interface.
+-   **Permissions Handling:** Implements runtime permission requests for Location, Camera, and Storage access following Android best practices.
+-   **Splash Screen:** Displays a branded splash screen on app launch.
 
-![Map View](screenshots/map_view.png)
-![List View](screenshots/list_view.png)
-![Add/Edit Note](screenshots/add_edit_note.png)
+## 📸 Screenshots
 
-*Note: These are placeholder images. Actual screenshots will be added soon.*
+*(Screenshots need to be added here)*
 
-## Tech Stack & Dependencies
+<!--
+![Map View](DOCS/screenshots/map_view.png)
+![List View](DOCS/screenshots/list_view.png)
+![Add/Edit Note](DOCS/screenshots/add_edit_note.png)
+-->
+*Placeholder for screenshots.*
 
-- **Language:** Java
-- **Platform:** Android SDK
-- **Maps & Location:**
-  - Google Maps SDK
-  - Google Places API
-  - Google Location Services
-- **Database:** SQLite
-- **UI Components:**
-  - AndroidX AppCompat
-  - Material Components
+## 🛠️ Tech Stack & Dependencies
 
-## System Requirements
+-   **Language:** Java
+-   **Platform:** Android SDK
+-   **Architecture:** Currently uses Fragments hosted by a single Activity. Moving towards MVVM is recommended (see Roadmap).
+-   **UI:** Android XML Layouts, Material Components, AndroidX AppCompat. Uses `ListView` (consider `RecyclerView` or Jetpack Compose).
+-   **Maps & Location:**
+    -   Google Maps SDK for Android
+    -   Google Location Services (`FusedLocationProviderClient`)
+    -   Google Places API
+-   **Database:** Android Room Persistence Library (over SQLite)
+-   **Image Loading:** Glide
+-   **Threading:** `java.util.concurrent.ExecutorService` and `android.os.Handler` for background operations
+-   **Activity Results:** AndroidX Activity Result API (`ActivityResultLauncher`)
+-   **Build System:** Gradle
+-   **Dependency Management:** Gradle Versions Catalog (`libs.versions.toml`)
 
-- Android 6.0 (Marshmallow, API level 23) or higher
-- Google Play Services installed
-- Minimum 50MB of free storage space
-- Device with GPS capability for location features
-- Camera (optional, for image capture)
+## ⚙️ System Requirements
 
-## Setup & Installation
+-   Android 6.0 (Marshmallow, API level 23) or higher
+-   Google Play Services installed and up-to-date
+-   Device with GPS capability recommended for accurate location features
+-   Camera (optional, required only for taking new pictures for notes)
 
-1. Clone the repository
-   ```
-   git clone https://github.com/yourusername/MapMood.git
-   ```
+## 🚀 Setup & Installation
 
-2. Open the project in Android Studio
+1.  **Clone the repository:**
+    ```bash
+    git clone <repository-url>
+    cd MapMood
+    ```
 
-3. **Important: Configure Google Maps API Key**
-   
-   The app requires a valid Google Maps API key to function properly. For security reasons, you should NOT use the hardcoded key in AndroidManifest.xml. 
-   
-   Instead, do the following:
-   
-   a. Create a file named `local.properties` in the root directory (if it doesn't exist already)
-   
-   b. Add your Google Maps API key in the following format:
-   ```
-   MAPS_API_KEY=YourActualAPIKeyHere
-   ```
-   
-   c. Modify `app/build.gradle` to include:
-   ```gradle
-   android {
-       defaultConfig {
-           // other config...
-           manifestPlaceholders = [MAPS_API_KEY: project.properties['MAPS_API_KEY'] ?: ""]
-       }
-   }
-   ```
-   
-   d. Update the AndroidManifest.xml:
-   ```xml
-   <meta-data
-       android:name="com.google.android.geo.API_KEY"
-       android:value="${MAPS_API_KEY}" />
-   ```
+2.  **Open the project** in Android Studio.
 
-4. Build and run the app on an emulator or physical device
+3.  **Configure Google Maps API Key (Required):**
+    *   The app requires a valid Google Maps API key enabled for the "Maps SDK for Android".
+    *   Create a file named `local.properties` in the project's root directory (the same directory as `settings.gradle`).
+    *   Add your API key to the `local.properties` file in the following format:
+        ```properties
+        MAPS_API_KEY=YOUR_ACTUAL_GOOGLE_MAPS_API_KEY
+        ```
+    *   **Do not commit the `local.properties` file to version control.** The `.gitignore` file should already list it.
+    *   The project is pre-configured in `app/build.gradle` and `AndroidManifest.xml` to read this key.
 
-## Usage
+4.  **Build and Run:**
+    *   Let Android Studio sync the Gradle project.
+    *   Build and run the app on an emulator or a physical Android device.
 
-1. **Map View**: 
-   - View all mood notes on the map
-   - Tap anywhere on the map to add a new mood note at that location
-   - Tap on existing pins to view or edit mood notes
+## ▶️ Usage
 
-2. **List View**:
-   - Scroll through all your mood notes
-   - Tap on a note to edit it
+1.  **Launch the App:** You'll see the MapMood splash screen, followed by the main interface.
+2.  **Switch Views:** Use the "Map" and "Moods" buttons at the bottom to toggle between the Map View and the List View.
+3.  **Map View:**
+    *   See existing mood notes pinned on the map. Marker icons may show a preview if an image is attached.
+    *   Tap anywhere on the map to start creating a new mood note at that specific location.
+    *   Tap an existing marker pin to open the note for viewing or editing.
+4.  **List View:**
+    *   Scroll through all your saved mood notes, sorted by date (newest first). Each item shows a preview image (if available), title, and date.
+    *   Tap on any note in the list to open it for viewing or editing.
+5.  **Adding/Editing Notes:**
+    *   Enter a **Title** ("What's the mood?") and **Content** ("Why?").
+    *   Tap the image placeholder to **add an image** either by taking a new photo or choosing from your gallery.
+    *   The **Location** (Latitude/Longitude) is automatically set based on where you tapped the map or your current location if adding without tapping the map first (requires location permission).
+    *   Tap **Save** to store the note or update changes.
+    *   Tap **Cancel** to discard changes.
+    *   While editing an existing note, you can use the overflow menu (three dots) to **Delete** that specific note.
+6.  **Deleting All Notes:** In the main Map or List view, use the overflow menu (three dots) in the top Action Bar and select "Delete All MoodNotes" to clear all entries (a confirmation dialog will appear).
 
-3. **Adding/Editing Notes**:
-   - Add a title and content to your mood note
-   - Optionally add an image from your camera or gallery
-   - Location is captured automatically based on your current position or where you tapped on the map
-   - Save or cancel your changes
+## ⚠️ Known Issues/Limitations
 
-## Known Issues/Limitations
+*   **ListView Performance:** The `NoteView` uses a standard `ListView`, which can be inefficient for very large numbers of notes compared to `RecyclerView`.
+*   **Architecture:** Lacks ViewModels and a Repository layer, leading to Activities/Fragments handling too much logic.
+*   **Location Providers:** Currently uses both LocationManager in AddEditMoodNote and FusedLocationProviderClient in MapFragment. Should be unified.
 
-- The Google Maps API key is currently hardcoded in AndroidManifest.xml. For production use, please follow the setup instructions to secure your API key.
-- Storage permissions are requested for image handling but may need updates for newer Android versions.
+## ❓ Troubleshooting
 
-## Troubleshooting
+*   **Map Not Loading/Blank:**
+    *   Ensure you have correctly configured your Google Maps API key in `local.properties`.
+    *   Verify the API key is enabled for "Maps SDK for Android" in your Google Cloud Console project.
+    *   Check Logcat in Android Studio for specific Google Maps SDK errors (e.g., API key issues, network problems).
+    *   Ensure the device/emulator has network connectivity and updated Google Play Services.
+*   **Location Not Working:**
+    *   Check if the app has been granted Location permissions in the device settings.
+    *   Ensure Location Services (GPS) are enabled on the device.
+*   **Images Not Saving/Loading:**
+    *   Verify the app has Storage/Media permissions (depending on Android version).
+    *   Check Logcat for file I/O errors or Glide loading errors.
+*   **App Crashes:**
+    *   Check Logcat for the crash stack trace to identify the cause. Common issues might be NullPointerExceptions or permission denials.
 
-- **Map Not Loading**: Ensure you've correctly configured your Google Maps API key and that it has the necessary permissions enabled (Maps SDK for Android).
-- **Location Not Working**: Check if location permissions are granted and GPS is enabled on the device.
-- **Images Not Saving**: Verify storage permissions are granted for Android 11+ (R) devices.
-- **App Crashes on Startup**: Ensure Google Play Services is updated on your device.
+## 🛣️ Roadmap
 
-## Roadmap
+Future enhancements and improvements planned:
 
-Future improvements planned for MapMood:
+*   **UI Improvements:** Replace `ListView` with `RecyclerView` for better performance and memory efficiency.
+*   **Architecture Refactoring:** Implement MVVM using Android Architecture Components (`ViewModel`, `LiveData`) and a Repository pattern to better separate concerns.
+*   **Dependency Injection:** Integrate Hilt (or Dagger 2) for managing dependencies in Java.
+*   **Unify Location Providers:** Standardize on using only `FusedLocationProviderClient` in both `MapFragment` and `AddEditMoodNote` for consistency.
+*   **Navigation Component:** Implement Jetpack Navigation for managing screen transitions.
+*   **Enhanced Testing:** Increase unit and instrumented test coverage using JUnit, Mockito, and Espresso.
+*   **Mood Features:** Add mood categorization, filtering, and potentially basic statistics.
+*   **Cloud Sync:** Option to back up/sync notes to a cloud service.
+*   **UI/UX:** Dark mode support, custom map markers/styles.
 
-- Mood categorization and filtering
-- Cloud synchronization for notes
-- Custom map styles based on mood
-- Sharing capabilities for mood notes
-- Statistics and mood trends visualization
-- Dark mode support
-- Offline maps support
+## 🤝 Contributing
 
-## Contributing
+Contributions are welcome! Please read the [CONTRIBUTING.md](DOCS/CONTRIBUTING.md) guide for details on the process, code style, and commit message conventions. You can also check the [DEVELOPER_GUIDE.md](DOCS/DEVELOPER_GUIDE.md) for more technical details.
 
-Contributions are welcome! Please feel free to submit a Pull Request. For details, see the [CONTRIBUTING.md](DOCS/CONTRIBUTING.md) document.
+## 📄 License
 
-## License
-
-This project is licensed under the MIT License - see the LICENSE file for details.
+This project is licensed under the Apache License, Version 2.0. See the [LICENSE](LICENSE) file for details.

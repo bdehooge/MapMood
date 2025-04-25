@@ -9,10 +9,15 @@ import androidx.fragment.app.FragmentTransaction;
 
 import android.annotation.SuppressLint;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.widget.Button;
 import android.widget.Toast;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import cosc.brocku.mapmood.data.repository.MoodNoteDao;
 import cosc.brocku.mapmood.data.repository.MoodNoteDatabase;
@@ -38,6 +43,16 @@ public class MainActivity extends AppCompatActivity {
      * Data Access Object for interacting with the database.
      */
     private MoodNoteDao moodNoteDao;
+    
+    /**
+     * ExecutorService for running background tasks.
+     */
+    private ExecutorService executorService;
+    
+    /**
+     * Handler for posting actions back to the main thread.
+     */
+    private Handler mainThreadHandler;
 
     /**
      * Called when the activity is first created.
@@ -50,6 +65,10 @@ public class MainActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_main);
+
+        // Initialize ExecutorService and Handler
+        executorService = Executors.newSingleThreadExecutor();
+        mainThreadHandler = new Handler(Looper.getMainLooper());
 
         // Set the app icon in the action bar
         if (getSupportActionBar() != null) {
@@ -134,25 +153,40 @@ public class MainActivity extends AppCompatActivity {
         if (item.getItemId() == R.id.deleteMoodNotes) {
             // Create and show an AlertDialog to confirm deletion of all MoodNotes
             new AlertDialog.Builder(this)
-                    .setTitle("Delete All MoodNotes")
-                    .setMessage("Do you really want to delete all MoodNotes?")
+                    .setTitle("Delete All MoodNotes?")
+                    .setMessage("Do you really want to delete ALL MoodNotes? This action cannot be undone.")
                     .setIcon(android.R.drawable.ic_dialog_alert)
-                    .setPositiveButton(android.R.string.yes, (dialog, whichButton) -> {
-                        // Delete all MoodNotes from the database using Room DAO
-                        moodNoteDao.deleteAll();
-                        // Show a toast message confirming deletion
-                        Toast.makeText(MainActivity.this, "All MoodNotes deleted.", Toast.LENGTH_SHORT).show();
+                    .setPositiveButton("Yes", (dialog, whichButton) -> {
+                        // Delete all MoodNotes from the database on a background thread
+                        executorService.execute(() -> {
+                            try {
+                                // Delete all MoodNotes from the database using Room DAO
+                                moodNoteDao.deleteAll();
+                                
+                                // Post UI updates back to the main thread
+                                mainThreadHandler.post(() -> {
+                                    // Show a toast message confirming deletion
+                                    Toast.makeText(MainActivity.this, "All MoodNotes deleted.", Toast.LENGTH_SHORT).show();
 
-                        // Refresh the NoteView fragment if it is an instance of NoteView
-                        if (noteViewFragment instanceof NoteView) {
-                            ((NoteView) noteViewFragment).refreshMoodNotes();
-                        }
-                        // Reload notes on the map if the MapFragment is active
-                        if (mapFragment instanceof MapFragment) {
-                            ((MapFragment) mapFragment).loadNotesToPins();
-                        }
+                                    // Refresh the NoteView fragment if it is an instance of NoteView
+                                    if (noteViewFragment instanceof NoteView) {
+                                        ((NoteView) noteViewFragment).refreshMoodNotes();
+                                    }
+                                    // Reload notes on the map if the MapFragment is active
+                                    if (mapFragment instanceof MapFragment) {
+                                        ((MapFragment) mapFragment).loadNotesToPins();
+                                    }
+                                });
+                            } catch (Exception e) {
+                                // Handle database operation errors
+                                mainThreadHandler.post(() -> 
+                                    Toast.makeText(MainActivity.this, 
+                                        "Error deleting MoodNotes: " + e.getMessage(), 
+                                        Toast.LENGTH_SHORT).show());
+                            }
+                        });
                     })
-                    .setNegativeButton(android.R.string.no, null)
+                    .setNegativeButton("No", null)
                     .show();
         }
 
@@ -184,5 +218,17 @@ public class MainActivity extends AppCompatActivity {
 
         // Commit the transaction
         fragmentTransaction.commit();
+    }
+    
+    /**
+     * Clean up resources when the activity is destroyed.
+     */
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        // Shutdown the executor service to prevent memory leaks
+        if (executorService != null && !executorService.isShutdown()) {
+            executorService.shutdown();
+        }
     }
 }

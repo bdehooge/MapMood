@@ -3,6 +3,8 @@ package cosc.brocku.mapmood;
 // Imports
 import android.content.Intent;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -14,6 +16,9 @@ import androidx.annotation.Nullable;
 import androidx.fragment.app.Fragment;
 
 import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import cosc.brocku.mapmood.data.repository.MoodNoteDao;
 import cosc.brocku.mapmood.data.repository.MoodNoteDatabase;
@@ -44,6 +49,16 @@ public class NoteView extends Fragment {
      * Data Access Object for interacting with the database.
      */
     private MoodNoteDao moodNoteDao;
+    
+    /**
+     * ExecutorService for running background tasks.
+     */
+    private ExecutorService executorService;
+    
+    /**
+     * Handler for posting actions back to the main thread.
+     */
+    private Handler mainThreadHandler;
 
     /**
      * Called to have the fragment instantiate its user interface view.
@@ -57,6 +72,10 @@ public class NoteView extends Fragment {
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
                              @Nullable Bundle savedInstanceState) {
+        // Initialize ExecutorService and Handler
+        executorService = Executors.newSingleThreadExecutor();
+        mainThreadHandler = new Handler(Looper.getMainLooper());
+        
         // Inflate the fragment_note_view layout for this fragment
         return inflater.inflate(R.layout.fragment_note_view, container, false);
     }
@@ -87,31 +106,42 @@ public class NoteView extends Fragment {
      * Sets up an item click listener to allow editing of MoodNotes.
      */
     private void loadAndDisplayMoodNotes() {
-        try {
-            // Retrieve all MoodNotes from the database using Room DAO
-            moodNotes = new ArrayList<>(moodNoteDao.getAllMoodNotes());
-
-            if (moodNotes.isEmpty()) {
-                Toast.makeText(getContext(), "No MoodNotes available.", Toast.LENGTH_SHORT).show();
-                return;
+        // Execute database query on a background thread
+        executorService.execute(() -> {
+            try {
+                // Retrieve all MoodNotes from the database using Room DAO
+                List<MoodNote> loadedMoodNotes = moodNoteDao.getAllMoodNotes();
+                
+                // Post UI updates back to the main thread
+                mainThreadHandler.post(() -> {
+                    if (loadedMoodNotes.isEmpty()) {
+                        Toast.makeText(getContext(), "No MoodNotes available.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    
+                    // Initialize and update the adapter on the main thread
+                    moodNotes = new ArrayList<>(loadedMoodNotes);
+                    
+                    // Initialize the custom adapter with the retrieved MoodNotes
+                    adapter = new NoteViewAdapter(getContext(), moodNotes);
+                    
+                    // Set the adapter to the ListView
+                    listView.setAdapter(adapter);
+                    
+                    // Set item click listener to handle MoodNote edits
+                    listView.setOnItemClickListener((parent, view, position, id) -> {
+                        MoodNote selectedNote = moodNotes.get(position);
+                        openEditMoodNoteActivity(selectedNote);
+                    });
+                });
+            } catch (Exception e) {
+                // Handle database errors on the main thread
+                mainThreadHandler.post(() -> {
+                    // Display an error message if loading fails
+                    Toast.makeText(getContext(), "Error loading MoodNotes: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                });
             }
-
-            // Initialize the custom adapter with the retrieved MoodNotes
-            adapter = new NoteViewAdapter(getContext(), moodNotes);
-
-            // Set the adapter to the ListView
-            listView.setAdapter(adapter);
-
-            // Set item click listener to handle MoodNote edits
-            listView.setOnItemClickListener((parent, view, position, id) -> {
-                MoodNote selectedNote = moodNotes.get(position);
-                openEditMoodNoteActivity(selectedNote);
-            });
-
-        } catch (Exception e) {
-            // Display an error message if loading fails
-            Toast.makeText(getContext(), "Error loading MoodNotes.", Toast.LENGTH_SHORT).show();
-        }
+        });
     }
 
     /**
@@ -149,31 +179,60 @@ public class NoteView extends Fragment {
      * and updating the adapter. This method should be called when the data may have changed.
      */
     public void refreshMoodNotes() {
-        try {
-            // Retrieve all MoodNotes from the database using Room DAO
-            ArrayList<MoodNote> updatedMoodNotes = new ArrayList<>(moodNoteDao.getAllMoodNotes());
-            if (adapter == null) {
-                // Initialize the custom adapter if it hasn't been initialized yet
-                adapter = new NoteViewAdapter(getContext(), updatedMoodNotes);
-                listView.setAdapter(adapter);
-            } else {
-                // Clear the adapter and add the updated MoodNotes
-                adapter.clear();
-                adapter.addAll(updatedMoodNotes);
+        // Execute database query on a background thread
+        executorService.execute(() -> {
+            try {
+                // Retrieve all MoodNotes from the database using Room DAO
+                List<MoodNote> loadedMoodNotes = moodNoteDao.getAllMoodNotes();
+                
+                // Update UI on the main thread with the new data
+                mainThreadHandler.post(() -> {
+                    try {
+                        ArrayList<MoodNote> updatedMoodNotes = new ArrayList<>(loadedMoodNotes);
+                        
+                        if (adapter == null) {
+                            // Initialize the custom adapter if it hasn't been initialized yet
+                            adapter = new NoteViewAdapter(getContext(), updatedMoodNotes);
+                            listView.setAdapter(adapter);
+                        } else {
+                            // Clear the adapter and add the updated MoodNotes
+                            adapter.clear();
+                            adapter.addAll(updatedMoodNotes);
+                        }
+                        
+                        // Notify the adapter that the data has changed
+                        adapter.notifyDataSetChanged();
+                        moodNotes = updatedMoodNotes;
+                        
+                        // Update the item click listener with the refreshed MoodNotes
+                        listView.setOnItemClickListener((parent, view, position, id) -> {
+                            MoodNote selectedNote = moodNotes.get(position);
+                            openEditMoodNoteActivity(selectedNote);
+                        });
+                    } catch (Exception e) {
+                        // Handle UI update errors
+                        Toast.makeText(getContext(), "Error updating UI: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                    }
+                });
+            } catch (Exception e) {
+                // Handle database errors on the main thread
+                mainThreadHandler.post(() -> {
+                    // Display an error message if refreshing fails
+                    Toast.makeText(getContext(), "Error refreshing MoodNotes: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+                });
             }
-
-            // Notify the adapter that the data has changed
-            adapter.notifyDataSetChanged();
-            moodNotes = updatedMoodNotes;
-
-            // Update the item click listener with the refreshed MoodNotes
-            listView.setOnItemClickListener((parent, view, position, id) -> {
-                MoodNote selectedNote = moodNotes.get(position);
-                openEditMoodNoteActivity(selectedNote);
-            });
-        } catch (Exception e) {
-            // Display an error message if refreshing fails
-            Toast.makeText(getContext(), "Error refreshing MoodNotes.", Toast.LENGTH_SHORT).show();
+        });
+    }
+    
+    /**
+     * Clean up resources when the fragment is destroyed.
+     */
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        // Shutdown the executor service to prevent memory leaks
+        if (executorService != null && !executorService.isShutdown()) {
+            executorService.shutdown();
         }
     }
 }

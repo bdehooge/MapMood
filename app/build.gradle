@@ -2,6 +2,8 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+// Just show the first few lines to see plugin versions
+
 android {
     namespace 'cosc.brocku.mapmood'
     compileSdk 34
@@ -36,8 +38,21 @@ android {
         sourceCompatibility JavaVersion.VERSION_11
         targetCompatibility JavaVersion.VERSION_11
     }
+    
+    // Add compiler options to show all warnings including deprecation
+    tasks.withType(JavaCompile) {
+        options.compilerArgs << "-Xlint:deprecation" << "-Xlint:unchecked"
+    }
+    
     buildFeatures {
         viewBinding true
+    }
+    
+    // Force non-incremental resource tasks
+    tasks.whenTaskAdded { task ->
+        if (task.name.contains('mergeResources')) {
+            task.outputs.upToDateWhen { false }
+        }
     }
 }
 
