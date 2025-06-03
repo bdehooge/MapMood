@@ -91,7 +91,7 @@ Database operations are defined in the `MoodNoteDao` interface. The schema defin
 
 -   **Fragment Management**: `MainActivity` uses `FragmentManager` and `FragmentTransaction` to show/hide `MapFragment` and `NoteView`.
 -   **Image Handling**:
-    *   `AddEditMoodNote` uses `startActivityForResult` (consider migrating to `ActivityResultLauncher` for better lifecycle handling) to handle camera (`ACTION_IMAGE_CAPTURE`) and gallery (`ACTION_PICK`) intents.
+    *   `AddEditMoodNote` uses `ActivityResultLauncher` to handle camera (`ACTION_IMAGE_CAPTURE`) and gallery (`ACTION_PICK`) intents.
     *   Images are saved to the app's internal storage using `ContextWrapper.getDir("MapMoodImages", Context.MODE_PRIVATE)`.
     *   The image path is stored in the Room database.
     *   `NoteViewAdapter` loads these images using Glide.

@@ -149,7 +149,9 @@ public class MoodNote implements Parcelable {
 
     /**
      * Constructs a {@code MoodNote} from a {@link Parcel}.
-     * Used for Parcelable implementation.
+     * Used for Parcelable implementation. Includes the {@code date} field
+     * so that the original timestamp is preserved when passing between
+     * components.
      *
      * @param in The Parcel containing the MoodNote data.
      */
@@ -158,6 +160,8 @@ public class MoodNote implements Parcelable {
         id = in.readInt();
         title = in.readString();
         content = in.readString();
+        long tmpDate = in.readLong();
+        date = tmpDate == -1L ? null : new Date(tmpDate);
         pathToImage = in.readString();
         latitude = in.readDouble();
         longitude = in.readDouble();
@@ -335,6 +339,8 @@ public class MoodNote implements Parcelable {
 
     /**
      * Writes the MoodNote's data to the passed-in Parcel.
+     * The {@code date} is written as a long timestamp so it can be
+     * reconstructed when unparcelled.
      *
      * @param dest  The Parcel in which the data should be written.
      * @param flags Additional flags about how the object should be written. May be 0 or {@link Parcelable#PARCELABLE_WRITE_RETURN_VALUE}.
@@ -344,6 +350,7 @@ public class MoodNote implements Parcelable {
         dest.writeInt(id);
         dest.writeString(title);
         dest.writeString(content);
+        dest.writeLong(date != null ? date.getTime() : -1L);
         dest.writeString(pathToImage);
         dest.writeDouble(latitude);
         dest.writeDouble(longitude);
