@@ -76,4 +76,5 @@ Consider implementing these additional security features in future updates:
 1. Add image resizing before storage to improve app performance
 2. Implement encrypted storage for sensitive user data
 3. Add content security policies for any web content displayed in the app
-4. Implement background task permissions as needed for Android 14+ compatibility 
+4. Implement background task permissions as needed for Android 14+ compatibility
+
