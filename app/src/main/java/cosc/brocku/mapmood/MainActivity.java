@@ -82,9 +82,6 @@ public class MainActivity extends AppCompatActivity {
             getSupportActionBar().setDisplayShowTitleEnabled(false);
         }
 
-        // Initialize Fragments
-        mapFragment = new MapFragment();
-        noteViewFragment = new NoteView();
 
         // Initialize Buttons
         Button buttonMapView = findViewById(R.id.buttonMapView);
@@ -93,8 +90,17 @@ public class MainActivity extends AppCompatActivity {
         // Initialize the Room database and DAO
         moodNoteDao = MoodNoteDatabase.getInstance(this).moodNoteDao();
 
+        // Reuse the fragments the FragmentManager restored (e.g. after rotation),
+        // otherwise create them. Creating new instances on every onCreate left the
+        // buttons pointing at fragments that were never added, which crashed on rotation.
+        FragmentManager restoredManager = getSupportFragmentManager();
+        mapFragment = restoredManager.findFragmentByTag("MAP_FRAGMENT");
+        noteViewFragment = restoredManager.findFragmentByTag("NOTE_VIEW_FRAGMENT");
+
         // Set default fragment if first time
-        if (savedInstanceState == null) {
+        if (mapFragment == null || noteViewFragment == null) {
+            mapFragment = new MapFragment();
+            noteViewFragment = new NoteView();
             // Get the FragmentManager
             FragmentManager fragmentManager = getSupportFragmentManager();
             // Begin a new FragmentTransaction
@@ -113,17 +119,6 @@ public class MainActivity extends AppCompatActivity {
         // Set onClick listeners for the buttons to switch between fragments
         buttonMapView.setOnClickListener(view -> showFragment(mapFragment));
         buttonListView.setOnClickListener(view -> showFragment(noteViewFragment));
-    }
-
-    /**
-     * Called when the activity has become visible to the user.
-     * Resumes the map and note view fragments.
-     */
-    @Override
-    protected void onResume() {
-        super.onResume();
-        mapFragment.onResume();
-        noteViewFragment.onResume();
     }
 
     /**

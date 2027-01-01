@@ -54,17 +54,17 @@ MapMood is an Android application that allows users to create mood journal entri
 -   **Maps & Location:**
     -   Google Maps SDK for Android
     -   Google Location Services (`FusedLocationProviderClient`)
-    -   Google Places API
 -   **Database:** Android Room Persistence Library (over SQLite)
 -   **Image Loading:** Glide
 -   **Threading:** `java.util.concurrent.ExecutorService` and `android.os.Handler` for background operations
 -   **Activity Results:** AndroidX Activity Result API (`ActivityResultLauncher`)
--   **Build System:** Gradle
+-   **Build System:** Gradle 9.6 (wrapper) with Android Gradle Plugin 9.5, JDK 17+, compileSdk/targetSdk 36
+-   **CI:** GitHub Actions builds the debug APK and runs unit tests on every pull request (`.github/workflows/android.yml`)
 -   **Dependency Management:** Gradle Versions Catalog (`libs.versions.toml`)
 
 ## ⚙️ System Requirements
 
--   Android 6.0 (Marshmallow, API level 23) or higher
+-   Android 7.0 (Nougat, API level 24) or higher (required by current Google Play services)
 -   Google Play Services installed and up-to-date
 -   Device with GPS capability recommended for accurate location features
 -   Camera (optional, required only for taking new pictures for notes)
@@ -79,15 +79,11 @@ MapMood is an Android application that allows users to create mood journal entri
 
 2.  **Open the project** in Android Studio.
 
-3.  **Configure Google Maps API Key (Required):**
-    *   The app requires a valid Google Maps API key enabled for the "Maps SDK for Android".
-    *   Create a file named `local.properties` in the project's root directory (the same directory as `settings.gradle`).
-    *   Add your API key to the `local.properties` file in the following format:
-        ```properties
-        MAPS_API_KEY=YOUR_ACTUAL_GOOGLE_MAPS_API_KEY
-        ```
-    *   **Do not commit the `local.properties` file to version control.** The `.gitignore` file should already list it.
-    *   The project is pre-configured in `app/build.gradle` and `AndroidManifest.xml` to read this key.
+3.  **Maps API key (required for map tiles):**
+    *   The key is **never committed**. The build reads `MAPS_API_KEY` from `local.properties` (git-ignored) first, then from the `MAPS_API_KEY` environment variable.
+    *   Copy `local.properties.example` to `local.properties` and fill in `MAPS_API_KEY=...` (Android Studio also adds `sdk.dir` there for you).
+    *   Without a key the app still builds and runs; the map just shows no tiles.
+    *   To create a key in Google Cloud Console: enable **Maps SDK for Android** (the app no longer uses the Places API), create an API key, then restrict it to **Android apps** with package `cosc.brocku.mapmood` and your signing certificate's SHA-1 (`./gradlew signingReport` prints the debug one), and restrict the API to **Maps SDK for Android** only.
 
 4.  **Build and Run:**
     *   Let Android Studio sync the Gradle project.

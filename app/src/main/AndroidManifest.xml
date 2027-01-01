@@ -6,13 +6,9 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     
-    <!-- Image/Storage permissions -->
-    <!-- For Android 13+ (API 33+) -->
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
-    <!-- For Android 12 and below -->
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" 
-        android:maxSdkVersion="32" />
-    
+    <!-- No storage permissions: images come from the system Photo Picker and are
+         saved in app-private storage. -->
+
     <!-- Camera permission -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
@@ -20,10 +16,6 @@
     <!-- Internet permission -->
     <uses-permission android:name="android.permission.INTERNET" />
     
-    <!-- Write permission with maxSdkVersion to limit scope -->
-    <uses-permission
-        android:name="android.permission.WRITE_EXTERNAL_STORAGE"
-        android:maxSdkVersion="29" />
 
     <application
         android:allowBackup="true"
@@ -45,17 +37,7 @@
             </intent-filter>
         </activity>
 
-        <activity
-            android:name=".NoteView"
-            android:exported="false"
-            tools:ignore="Instantiatable" />
-
-        <!---
-        <activity
-            android:name=".MapViewActivity"
-            android:exported="false" />
-        -->
-        
+        <!-- Maps key is injected at build time from local.properties or the MAPS_API_KEY env var. -->
         <meta-data
             android:name="com.google.android.geo.API_KEY"
             android:value="${MAPS_API_KEY}" />

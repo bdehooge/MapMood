@@ -7,6 +7,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.Intent;
+import android.content.ActivityNotFoundException;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -43,7 +44,6 @@ import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.bumptech.glide.request.RequestOptions;
 import com.bumptech.glide.request.target.CustomTarget;
-import com.bumptech.glide.request.target.SimpleTarget;
 import com.bumptech.glide.request.transition.Transition;
 import com.google.android.material.snackbar.Snackbar;
 
@@ -58,6 +58,7 @@ import java.util.concurrent.Executors;
 import cosc.brocku.mapmood.data.repository.MoodNoteDao;
 import cosc.brocku.mapmood.data.repository.MoodNoteDatabase;
 import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.PickVisualMediaRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 
 /**
@@ -76,7 +77,6 @@ public class AddEditMoodNote extends AppCompatActivity {
     /**
      * Request code for storage permissions.
      */
-    private static final int REQUEST_STORAGE_PERMISSION = 1002;
 
     /**
      * Request code for camera permission.
@@ -158,7 +158,7 @@ public class AddEditMoodNote extends AppCompatActivity {
     /**
      * ActivityResultLauncher for handling gallery intent results.
      */
-    private ActivityResultLauncher<Intent> pickImageLauncher;
+    private ActivityResultLauncher<PickVisualMediaRequest> pickImageLauncher;
 
     /**
      * Initializes the activity, sets up the UI components, and handles intent data for adding or editing a MoodNote.
@@ -301,42 +301,39 @@ public class AddEditMoodNote extends AppCompatActivity {
                     }
                 });
 
-        // ActivityResultLauncher for gallery
+        // Android Photo Picker: no storage permission needed, and it works back to API 19
+        // through Google Play services. Replaces the old ACTION_PICK + READ_MEDIA_IMAGES flow.
         pickImageLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(),
-                result -> {
-                    if (result.getResultCode() == RESULT_OK) {
-                        Intent data = result.getData();
-                        if (data != null) {
-                            Uri imageUri = data.getData();
-                            if (imageUri != null) {
-                                // Load the image with Glide
-                                Glide.with(this)
-                                    .asBitmap()
-                                    .load(imageUri)
-                                    .apply(new RequestOptions()
-                                        .diskCacheStrategy(DiskCacheStrategy.ALL)
-                                        .centerCrop())
-                                    .into(imagePreview);
-                                    
-                                // We'll also get the bitmap for use in edit operations
-                                Glide.with(AddEditMoodNote.this)
-                                    .asBitmap()
-                                    .load(imageUri)
-                                    .into(new CustomTarget<Bitmap>() {
-                                        @Override
-                                        public void onResourceReady(@NonNull Bitmap resource, @Nullable Transition<? super Bitmap> transition) {
-                                            imagePreviewBitmap = resource;
-                                        }
-                                        
-                                        @Override
-                                        public void onLoadCleared(@Nullable Drawable placeholder) {
-                                            // Not needed
-                                        }
-                                    });
-                            }
-                        }
+                new ActivityResultContracts.PickVisualMedia(),
+                imageUri -> {
+                    if (imageUri == null) {
+                        return; // user backed out
                     }
+                    // Load a bounded bitmap (max 1024px) so large camera photos can't run us out of memory.
+                    Glide.with(AddEditMoodNote.this)
+                        .asBitmap()
+                        .load(imageUri)
+                        .apply(new RequestOptions()
+                            .diskCacheStrategy(DiskCacheStrategy.NONE)
+                            .fitCenter()
+                            .override(1024, 1024))
+                        .into(new CustomTarget<Bitmap>() {
+                            @Override
+                            public void onResourceReady(@NonNull Bitmap resource, @Nullable Transition<? super Bitmap> transition) {
+                                imagePreviewBitmap = resource;
+                                imagePreview.setImageBitmap(resource);
+                            }
+
+                            @Override
+                            public void onLoadCleared(@Nullable Drawable placeholder) {
+                                // Nothing to release: we keep our own reference until save.
+                            }
+
+                            @Override
+                            public void onLoadFailed(@Nullable Drawable errorDrawable) {
+                                showToast("Couldn't load that image");
+                            }
+                        });
                 });
     }
 
@@ -357,15 +354,6 @@ public class AddEditMoodNote extends AppCompatActivity {
         }
 
         switch (requestCode) {
-            case REQUEST_STORAGE_PERMISSION:
-                if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
-                    // Permission granted, proceed with selecting an image
-                    openGallery();
-                } else {
-                    // Permission denied, inform the user
-                    showPermissionDeniedMessage("storage", "Cannot access gallery");
-                }
-                break;
             case REQUEST_LOCATION_PERMISSION:
                 if (grantResults[0] == PackageManager.PERMISSION_GRANTED) {
                     // Permission granted, proceed with location
@@ -777,7 +765,7 @@ public class AddEditMoodNote extends AppCompatActivity {
                         checkCameraPermissionAndOpenCamera();
                     } else if (which == 1) {
                         // Choose from Gallery - check storage permission first
-                        checkStoragePermissionAndOpenGallery();
+                        openGallery();
                     }
                     else {
                         // Cancel (don't change anything)
@@ -807,49 +795,22 @@ public class AddEditMoodNote extends AppCompatActivity {
      */
     private void openCamera() {
         Intent takePictureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
-        if (takePictureIntent.resolveActivity(getPackageManager()) != null) {
+        // resolveActivity() returns null on Android 11+ without a <queries> entry, which made
+        // this button always say "No camera app". Just launch and handle the no-camera case.
+        try {
             takePictureLauncher.launch(takePictureIntent);
-        } else {
+        } catch (ActivityNotFoundException e) {
             showToast("No camera app available");
         }
     }
 
     /**
-     * Checks if storage permission is granted and opens the gallery. 
-     * Requests permission if not granted.
-     */
-    private void checkStoragePermissionAndOpenGallery() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            // For Android 13+ (API 33+), check READ_MEDIA_IMAGES permission
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_MEDIA_IMAGES) 
-                    != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this, 
-                        new String[]{Manifest.permission.READ_MEDIA_IMAGES}, 
-                        REQUEST_STORAGE_PERMISSION);
-            } else {
-                openGallery();
-            }
-        } else {
-            // For Android 12 and below, check READ_EXTERNAL_STORAGE permission
-            if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) 
-                    != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this, 
-                        new String[]{Manifest.permission.READ_EXTERNAL_STORAGE}, 
-                        REQUEST_STORAGE_PERMISSION);
-            } else {
-                openGallery();
-            }
-        }
-    }
-
-    /**
-     * Opens the device's gallery to allow the user to pick an image.
+     * Opens the system Photo Picker so the user can choose one image.
      */
     private void openGallery() {
-        // Open the gallery to pick an image
-        Intent pickPhotoIntent = new Intent(Intent.ACTION_PICK, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
-        pickPhotoIntent.setType("image/*");
-        pickImageLauncher.launch(pickPhotoIntent);
+        pickImageLauncher.launch(new PickVisualMediaRequest.Builder()
+                .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly.INSTANCE)
+                .build());
     }
     
     /**

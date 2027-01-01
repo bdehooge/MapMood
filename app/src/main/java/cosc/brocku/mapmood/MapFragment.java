@@ -6,7 +6,6 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
@@ -49,7 +48,6 @@ import com.google.android.gms.maps.model.LatLng;
 import com.google.android.gms.maps.model.LatLngBounds;
 import com.google.android.gms.maps.model.Marker;
 import com.google.android.gms.maps.model.MarkerOptions;
-import com.google.android.libraries.places.api.Places;
 import com.google.android.material.snackbar.Snackbar;
 
 import java.io.File;
@@ -79,8 +77,8 @@ import cosc.brocku.mapmood.data.repository.MoodNoteDatabase;
  *
  * Dependencies:
  * <ul>
- *     <li>Google Play services (Maps and Places APIs).</li>
- *     <li>Custom classes: MoodNote, MoodNoteDBHelper.</li>
+ *     <li>Google Play services (Maps and Location).</li>
+ *     <li>Room (MoodNoteDao) for MoodNote storage.</li>
  *     <li>External layout resources defined in fragment_map.xml and related activities.</li>
  * </ul>
  *
@@ -93,11 +91,6 @@ import cosc.brocku.mapmood.data.repository.MoodNoteDatabase;
  * </pre>
  */
 public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleMap.OnMarkerClickListener, GoogleMap.OnMapClickListener {
-
-    /**
-     * Permission request code for location services.
-     */
-    private static final int PERMISSION_LOCATION_REQUEST_CODE = 100;
 
     /**
      * FusedLocationProviderClient used for retrieving the device's location.
@@ -120,6 +113,17 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
     private ActivityResultLauncher<Intent> addEditMoodNoteLauncher;
 
     /**
+     * Requests the location permissions and receives the user's answer.
+     */
+    private ActivityResultLauncher<String[]> locationPermissionLauncher;
+
+    /**
+     * Incremented on every reload so late image callbacks from an older reload
+     * can't add markers to a map that has since been cleared.
+     */
+    private int markerGeneration = 0;
+
+    /**
      * A helper for interacting with the database containing MoodNotes.
      */
     private MoodNoteDao moodNoteDao;
@@ -139,6 +143,38 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
      */
     private Handler mainThreadHandler;
 
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+
+        // Background work and main-thread hand-off live as long as the fragment,
+        // so calls from MainActivity while the view is being recreated don't hit a shut-down executor.
+        executorService = Executors.newSingleThreadExecutor();
+        mainThreadHandler = new Handler(Looper.getMainLooper());
+        moodNoteDao = MoodNoteDatabase.getInstance(requireContext()).moodNoteDao();
+
+        // Launchers must be registered once, before the fragment is started.
+        addEditMoodNoteLauncher = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                result -> {
+                    if (result.getResultCode() == Activity.RESULT_OK) {
+                        // Reload everything: covers adds, edits and deletes without duplicate markers.
+                        loadNotesToPins();
+                    }
+                });
+
+        locationPermissionLauncher = registerForActivityResult(
+                new ActivityResultContracts.RequestMultiplePermissions(),
+                grants -> {
+                    if (grants.containsValue(Boolean.TRUE)) {
+                        enableMyLocation();
+                        getLastLocation();
+                    } else {
+                        showPermissionDeniedSnackbar();
+                    }
+                });
+    }
+
     @Nullable
     @Override
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup container,
@@ -149,7 +185,7 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
 
     /**
      * Called immediately after onCreateView().
-     * Sets up the map, initializes the location client, the Places API, and the ActivityResultLauncher.
+     * Sets up the map and the location client.
      *
      * @param view               The created view hierarchy.
      * @param savedInstanceState If non-null, this fragment is being re-constructed from a previous saved state.
@@ -157,10 +193,6 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        
-        // Initialize ExecutorService and Handler
-        executorService = Executors.newSingleThreadExecutor();
-        mainThreadHandler = new Handler(Looper.getMainLooper());
         
         // Store root view for Snackbars
         rootView = view;
@@ -174,37 +206,6 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
             mapFragment.getMapAsync(this);
         }
 
-        // Initialize Places API using the API key retrieved from metadata
-        try {
-            ApplicationInfo ai = requireActivity().getPackageManager().getApplicationInfo(requireActivity().getPackageName(), PackageManager.GET_META_DATA);
-            Object value = ai.metaData.get("com.google.android.geo.API_KEY");
-            String apiKey = value.toString();
-            if (!Places.isInitialized()) {
-                Places.initialize(requireActivity().getApplicationContext(), apiKey);
-            }
-        } catch (PackageManager.NameNotFoundException e) {
-            e.printStackTrace();
-        }
-
-        // Initialize the ActivityResultLauncher to handle Add/Edit MoodNote results
-        addEditMoodNoteLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(),
-                result -> {
-                    if (result.getResultCode() == Activity.RESULT_OK) {
-                        Intent data = result.getData();
-                        if (data != null) {
-                            MoodNote moodNote = data.getParcelableExtra("MoodNote");
-                            if (moodNote != null && mMap != null) {
-                                // Add the new MoodNote marker to the map
-                                addMoodNoteMarker(moodNote);
-                                showToast("MoodNote added successfully");
-                            }
-                        }
-                    }
-                });
-
-        // Initialize Room database and DAO instead of MoodNoteDBHelper
-        moodNoteDao = MoodNoteDatabase.getInstance(requireContext()).moodNoteDao();
     }
 
     /**
@@ -268,13 +269,10 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
      * Requests location permissions.
      */
     private void requestLocationPermissions() {
-        requestPermissions(
-                new String[]{
-                        Manifest.permission.ACCESS_FINE_LOCATION,
-                        Manifest.permission.ACCESS_COARSE_LOCATION
-                },
-                PERMISSION_LOCATION_REQUEST_CODE
-        );
+        locationPermissionLauncher.launch(new String[]{
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+        });
     }
 
     /**
@@ -286,16 +284,18 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
     private void getLastLocation() {
         if (hasLocationPermissions()) {
             if (isLocationEnabled()) {
-                mFusedLocationClient.getLastLocation().addOnCompleteListener(requireActivity(), task -> {
-                    Location location = task.getResult();
-                    if (location == null) {
-                        requestNewLocationData();
-                    } else {
-                        currentLocation = new LatLng(location.getLatitude(), location.getLongitude());
-                        updateMapLocation();
-                        loadNotesToPins();
-                    }
-                });
+                mFusedLocationClient.getLastLocation()
+                        .addOnSuccessListener(requireActivity(), location -> {
+                            if (location == null) {
+                                requestNewLocationData();
+                            } else {
+                                currentLocation = new LatLng(location.getLatitude(), location.getLongitude());
+                                updateMapLocation();
+                                loadNotesToPins();
+                            }
+                        })
+                        // getResult() on a failed task throws; ask for a fresh fix instead.
+                        .addOnFailureListener(requireActivity(), e -> requestNewLocationData());
             } else {
                 showLocationServicesSnackbar();
             }
@@ -378,7 +378,7 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
      * Loads all mood notes from the database and adds them as markers on the map.
      */
     public void loadNotesToPins() {
-        if (mMap == null) {
+        if (mMap == null || executorService == null || executorService.isShutdown()) {
             return;
         }
 
@@ -390,20 +390,24 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
                 
                 // Post UI updates back to the main thread
                 mainThreadHandler.post(() -> {
+                    if (mMap == null || !isAdded()) {
+                        return;
+                    }
                     // Clear existing markers to avoid duplicates
                     mMap.clear();
-                    
+                    markerGeneration++;
+
                     if (moodNotes.isEmpty()) {
                         return;
                     }
-                    
+
                     // Add each MoodNote as a marker on the map
                     for (MoodNote moodNote : moodNotes) {
                         addMoodNoteMarker(moodNote);
                     }
-                    
+
                     // Adjust the camera to include all markers
-                    adjustCameraToIncludeAllMarkers();
+                    adjustCameraToIncludeAllMarkers(moodNotes);
                 });
             } catch (Exception e) {
                 // Handle database operation errors
@@ -438,40 +442,6 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
     }
 
     /**
-     * Handles the result of permission requests.
-     *
-     * @param requestCode  The request code passed in requestPermissions().
-     * @param permissions  The requested permissions.
-     * @param grantResults The grant results for the corresponding permissions.
-     */
-    @Override
-    public void onRequestPermissionsResult(int requestCode, @NonNull String[] permissions,
-                                           @NonNull int[] grantResults) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        
-        if (requestCode == PERMISSION_LOCATION_REQUEST_CODE) {
-            // Check if any permission was granted
-            boolean granted = false;
-            
-            for (int grantResult : grantResults) {
-                if (grantResult == PackageManager.PERMISSION_GRANTED) {
-                    granted = true;
-                    break;
-                }
-            }
-            
-            if (granted) {
-                // Permission was granted. Enable location features
-                enableMyLocation();
-                getLastLocation();
-            } else {
-                // Permission was denied. Show user info about limited functionality
-                showPermissionDeniedSnackbar();
-            }
-        }
-    }
-
-    /**
      * Adds a MoodNote marker to the map.
      *
      * @param moodNote The MoodNote to add as a marker.
@@ -498,114 +468,82 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
                 .title(moodNote.getTitle())
                 .snippet(moodNote.getContent());
 
-        // If the MoodNote has an image, use it as the marker icon
-        if (moodNote.getPathToImage() != null && !moodNote.getPathToImage().isEmpty()) {
-            // Using Glide to load the image asynchronously
-            Glide.with(requireContext())
+        // Add the marker right away so a missing or broken image never hides the note.
+        Marker marker = mMap.addMarker(markerOptions);
+        if (marker == null) {
+            return;
+        }
+        marker.setTag(moodNote.getId());
+
+        // If the MoodNote has an image, swap in a thumbnail icon once it loads.
+        String path = moodNote.getPathToImage();
+        if (path != null && !path.isEmpty()) {
+            final int generation = markerGeneration;
+            Glide.with(this)
                 .asBitmap()
-                .load(new File(moodNote.getPathToImage()))
+                .load(new File(path))
                 .centerCrop()
                 .override(100, 100)
                 .into(new CustomTarget<Bitmap>() {
                     @Override
                     public void onResourceReady(@NonNull Bitmap resource, @Nullable Transition<? super Bitmap> transition) {
-                        // Use the loaded bitmap for the marker icon
-                        markerOptions.icon(BitmapDescriptorFactory.fromBitmap(resource));
-                        
-                        // Add the marker on the main thread
-                        mainThreadHandler.post(() -> {
-                            Marker marker = mMap.addMarker(markerOptions);
-                            if (marker != null) {
-                                marker.setTag(moodNote.getId());
-                            }
-                        });
+                        // Ignore results from an older reload; that marker is gone.
+                        if (generation != markerGeneration || !isAdded()) {
+                            return;
+                        }
+                        try {
+                            marker.setIcon(BitmapDescriptorFactory.fromBitmap(resource));
+                        } catch (IllegalArgumentException ignored) {
+                            // Marker was removed in the meantime.
+                        }
                     }
 
                     @Override
                     public void onLoadCleared(@Nullable Drawable placeholder) {
-                        // Add a default marker if the image load is cleared
-                        mainThreadHandler.post(() -> {
-                            Marker marker = mMap.addMarker(markerOptions);
-                            if (marker != null) {
-                                marker.setTag(moodNote.getId());
-                            }
-                        });
+                        // Nothing to do: the marker already exists with the default icon.
                     }
                 });
-        } else {
-            // Add the marker without a custom icon
-            Marker marker = mMap.addMarker(markerOptions);
-            if (marker != null) {
-                marker.setTag(moodNote.getId());
-            }
         }
     }
 
     /**
-     * Adjusts the camera to include all markers on the map.
+     * Adjusts the camera to include all markers (and the current location, if known).
+     *
+     * @param moodNotes The notes currently shown on the map.
      */
-    private void adjustCameraToIncludeAllMarkers() {
-        // If there's no map, return
+    private void adjustCameraToIncludeAllMarkers(List<MoodNote> moodNotes) {
         if (mMap == null) {
             return;
         }
+        if (moodNotes.isEmpty()) {
+            centerMapOnCurrentLocation();
+            return;
+        }
 
-        // Execute database query on a background thread
-        executorService.execute(() -> {
-            try {
-                // Get all MoodNotes to build camera bounds using Room DAO
-                List<MoodNote> moodNotes = moodNoteDao.getAllMoodNotes();
-                
-                // Post UI updates back to the main thread
-                mainThreadHandler.post(() -> {
-                    if (moodNotes.isEmpty()) {
-                        centerMapOnCurrentLocation();
-                        return;
-                    }
-                    
-                    // Create a LatLngBounds.Builder to include all markers
-                    LatLngBounds.Builder builder = new LatLngBounds.Builder();
-                    boolean hasValidCoordinates = false;
-                    
-                    // Add each MoodNote's position to the bounds
-                    for (MoodNote note : moodNotes) {
-                        double lat = note.getLatitude();
-                        double lng = note.getLongitude();
-                        
-                        if (isValidCoordinate(lat, lng)) {
-                            builder.include(new LatLng(lat, lng));
-                            hasValidCoordinates = true;
-                        }
-                    }
-                    
-                    // Include current location in bounds if available
-                    if (currentLocation != null) {
-                        builder.include(currentLocation);
-                        hasValidCoordinates = true;
-                    }
-                    
-                    // If there are valid coordinates, adjust the camera
-                    if (hasValidCoordinates) {
-                        try {
-                            // Create bounds with all coordinates
-                            LatLngBounds bounds = builder.build();
-                            // Adjust the camera with padding (100dp) and animate the change
-                            mMap.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, 100));
-                        } catch (Exception e) {
-                            // If bounds calculation fails, center on current location instead
-                            centerMapOnCurrentLocation();
-                        }
-                    } else {
-                        // If there are no valid coordinates, center on current location
-                        centerMapOnCurrentLocation();
-                    }
-                });
-            } catch (Exception e) {
-                // Handle database operation errors
-                mainThreadHandler.post(() -> 
-                    showToast("Error adjusting camera: " + e.getMessage()));
+        LatLngBounds.Builder builder = new LatLngBounds.Builder();
+        boolean hasValidCoordinates = false;
+        for (MoodNote note : moodNotes) {
+            if (isValidCoordinate(note.getLatitude(), note.getLongitude())) {
+                builder.include(new LatLng(note.getLatitude(), note.getLongitude()));
+                hasValidCoordinates = true;
             }
-        });
+        }
+        if (currentLocation != null) {
+            builder.include(currentLocation);
+            hasValidCoordinates = true;
+        }
+
+        if (!hasValidCoordinates) {
+            centerMapOnCurrentLocation();
+            return;
+        }
+        try {
+            // 100px padding around the bounds
+            mMap.animateCamera(CameraUpdateFactory.newLatLngBounds(builder.build(), 100));
+        } catch (IllegalStateException e) {
+            // Map has no size yet (not laid out); fall back to a simple center.
+            centerMapOnCurrentLocation();
+        }
     }
 
     /**
@@ -630,7 +568,7 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
     @Override
     public void onMapClick(@NonNull LatLng latLng) {
         // When a user clicks on the map, open the AddEditMoodNote activity to add a new MoodNote
-        Intent intent = new Intent(getActivity(), AddEditMoodNote.class);
+        Intent intent = new Intent(requireContext(), AddEditMoodNote.class);
         intent.putExtra("Latitude", latLng.latitude);
         intent.putExtra("Longitude", latLng.longitude);
         addEditMoodNoteLauncher.launch(intent);
@@ -650,8 +588,10 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
             return false;
         }
 
-        // Retrieve the MoodNote from the database on a background thread
-        int moodNoteId = (int) marker.getTag();
+        if (!(marker.getTag() instanceof Integer)) {
+            return false;
+        }
+        int moodNoteId = (Integer) marker.getTag();
         
         executorService.execute(() -> {
             try {
@@ -660,9 +600,12 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
                 
                 // Post UI updates back to the main thread
                 mainThreadHandler.post(() -> {
+                    if (!isAdded()) {
+                        return;
+                    }
                     if (moodNote != null) {
                         // Open the AddEditMoodNote activity to edit the MoodNote
-                        Intent intent = new Intent(getActivity(), AddEditMoodNote.class);
+                        Intent intent = new Intent(requireContext(), AddEditMoodNote.class);
                         intent.putExtra("MoodNote", moodNote);
                         addEditMoodNoteLauncher.launch(intent);
                     } else {
@@ -685,7 +628,10 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
      * @param message The message to display.
      */
     private void showToast(String message) {
-        Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show();
+        Context context = getContext();
+        if (context != null) {
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show();
+        }
     }
 
     /**
@@ -694,9 +640,30 @@ public class MapFragment extends Fragment implements OnMapReadyCallback, GoogleM
     @Override
     public void onDestroyView() {
         super.onDestroyView();
-        // Shutdown the executor service to prevent memory leaks
+        // The map belongs to the view; drop it so callbacks don't touch a dead map.
+        mMap = null;
+    }
+
+    @Override
+    public void onDestroy() {
+        super.onDestroy();
+        if (mFusedLocationClient != null) {
+            mFusedLocationClient.removeLocationUpdates(mLocationCallback);
+        }
+        // Shutdown the executor service to prevent leaks
         if (executorService != null && !executorService.isShutdown()) {
             executorService.shutdown();
+        }
+    }
+
+    /**
+     * Refresh the pins whenever the map tab is shown again.
+     */
+    @Override
+    public void onHiddenChanged(boolean hidden) {
+        super.onHiddenChanged(hidden);
+        if (!hidden) {
+            loadNotesToPins();
         }
     }
 }

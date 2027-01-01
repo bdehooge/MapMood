@@ -179,6 +179,10 @@ public class NoteView extends Fragment {
      * and updating the adapter. This method should be called when the data may have changed.
      */
     public void refreshMoodNotes() {
+        // The view (and its executor) may be gone, e.g. when MainActivity refreshes after a delete.
+        if (executorService == null || executorService.isShutdown() || listView == null) {
+            return;
+        }
         // Execute database query on a background thread
         executorService.execute(() -> {
             try {
@@ -187,6 +191,9 @@ public class NoteView extends Fragment {
                 
                 // Update UI on the main thread with the new data
                 mainThreadHandler.post(() -> {
+                    if (!isAdded() || listView == null) {
+                        return;
+                    }
                     try {
                         ArrayList<MoodNote> updatedMoodNotes = new ArrayList<>(loadedMoodNotes);
                         
@@ -233,6 +240,19 @@ public class NoteView extends Fragment {
         // Shutdown the executor service to prevent memory leaks
         if (executorService != null && !executorService.isShutdown()) {
             executorService.shutdown();
+        }
+        listView = null;
+        adapter = null;
+    }
+
+    /**
+     * Refresh the list whenever the list tab is shown again.
+     */
+    @Override
+    public void onHiddenChanged(boolean hidden) {
+        super.onHiddenChanged(hidden);
+        if (!hidden) {
+            refreshMoodNotes();
         }
     }
 }

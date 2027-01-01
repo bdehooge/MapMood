@@ -3,7 +3,6 @@
 
 # Log file
 *.log
-*.properties
 
 # BlueJ files
 *.ctxt
@@ -30,3 +29,10 @@ local.properties
 .gradle/
 build/
 app/build/
+
+# Keep the Gradle wrapper (needed for ./gradlew) even though *.jar is ignored above
+!gradle/wrapper/gradle-wrapper.jar
+
+# IDE caches
+.idea/caches/
+.idea/deploymentTargetSelector.xml
