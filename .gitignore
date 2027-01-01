@@ -23,3 +23,10 @@
 # virtual machine crash logs, see http://www.java.com/en/download/help/error_hotspot.xml
 hs_err_pid*
 replay_pid*
+
+# Android / Gradle local files (never commit: local.properties holds the Maps API key)
+local.properties
+.env
+.gradle/
+build/
+app/build/

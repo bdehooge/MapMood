@@ -26,7 +26,8 @@ android {
             }
         }
         
-        def mapsApiKey = localProperties.getProperty('MAPS_API_KEY') ?: ""
+        // local.properties wins; otherwise fall back to the MAPS_API_KEY environment variable (e.g. in CI)
+        def mapsApiKey = localProperties.getProperty('MAPS_API_KEY') ?: (System.getenv('MAPS_API_KEY') ?: "")
         manifestPlaceholders = [MAPS_API_KEY: mapsApiKey]
 
         // Room schema export location
