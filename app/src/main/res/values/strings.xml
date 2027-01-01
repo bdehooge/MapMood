@@ -23,6 +23,7 @@
     <string name="list_view">List View</string>
     <string name="switch_to_map_view">Switch to Map View</string>
     <string name="switch_to_list_view">Switch to List View</string>
+    <string name="no_moodnotes_yet">No MoodNotes yet.\nTap the map to add one.</string>
     <string name="delete_all_moodnotes">Delete All MoodNotes</string>
     <string name="delete_this_moodnote">Delete This MoodNote</string>
 </resources>

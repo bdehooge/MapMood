@@ -39,6 +39,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+import androidx.core.content.FileProvider;
 
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
@@ -153,7 +154,14 @@ public class AddEditMoodNote extends AppCompatActivity {
     /**
      * ActivityResultLauncher for handling camera intent results.
      */
-    private ActivityResultLauncher<Intent> takePictureLauncher;
+    private ActivityResultLauncher<Uri> takePictureLauncher;
+
+    /**
+     * Where the camera app writes the full-size photo (a FileProvider URI into our cache).
+     */
+    private Uri pendingPhotoUri;
+
+    private static final String STATE_PENDING_PHOTO_URI = "pendingPhotoUri";
 
     /**
      * ActivityResultLauncher for handling gallery intent results.
@@ -169,6 +177,10 @@ public class AddEditMoodNote extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         // Initialize the activity
         super.onCreate(savedInstanceState);
+        if (savedInstanceState != null) {
+            // The system may kill us while the camera app is open; remember where the photo goes.
+            pendingPhotoUri = savedInstanceState.getParcelable(STATE_PENDING_PHOTO_URI);
+        }
         setContentView(R.layout.activity_add_edit_mood_note);
 
         // Initialize ExecutorService and Handler
@@ -277,27 +289,13 @@ public class AddEditMoodNote extends AppCompatActivity {
      * Registers ActivityResultLaunchers for camera and gallery intents.
      */
     private void registerActivityResultLaunchers() {
-        // ActivityResultLauncher for camera
+        // Camera: full-size photo written to our cache (the old ACTION_IMAGE_CAPTURE "data"
+        // extra only returned a tiny thumbnail).
         takePictureLauncher = registerForActivityResult(
-                new ActivityResultContracts.StartActivityForResult(),
-                result -> {
-                    if (result.getResultCode() == RESULT_OK) {
-                        Intent data = result.getData();
-                        if (data != null && data.getExtras() != null) {
-                            // Store the image bitmap
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                imagePreviewBitmap = data.getExtras().getParcelable("data", Bitmap.class);
-                            } else {
-                                @SuppressWarnings("deprecation")
-                                Bitmap bitmap = (Bitmap) data.getExtras().get("data");
-                                imagePreviewBitmap = bitmap;
-                            }
-
-                            // Set the image preview
-                            if (imagePreviewBitmap != null) {
-                                imagePreview.setImageBitmap(imagePreviewBitmap);
-                            }
-                        }
+                new ActivityResultContracts.TakePicture(),
+                saved -> {
+                    if (Boolean.TRUE.equals(saved) && pendingPhotoUri != null) {
+                        loadPreviewBitmap(pendingPhotoUri);
                     }
                 });
 
@@ -309,32 +307,48 @@ public class AddEditMoodNote extends AppCompatActivity {
                     if (imageUri == null) {
                         return; // user backed out
                     }
-                    // Load a bounded bitmap (max 1024px) so large camera photos can't run us out of memory.
-                    Glide.with(AddEditMoodNote.this)
-                        .asBitmap()
-                        .load(imageUri)
-                        .apply(new RequestOptions()
-                            .diskCacheStrategy(DiskCacheStrategy.NONE)
-                            .fitCenter()
-                            .override(1024, 1024))
-                        .into(new CustomTarget<Bitmap>() {
-                            @Override
-                            public void onResourceReady(@NonNull Bitmap resource, @Nullable Transition<? super Bitmap> transition) {
-                                imagePreviewBitmap = resource;
-                                imagePreview.setImageBitmap(resource);
-                            }
-
-                            @Override
-                            public void onLoadCleared(@Nullable Drawable placeholder) {
-                                // Nothing to release: we keep our own reference until save.
-                            }
-
-                            @Override
-                            public void onLoadFailed(@Nullable Drawable errorDrawable) {
-                                showToast("Couldn't load that image");
-                            }
-                        });
+                    loadPreviewBitmap(imageUri);
                 });
+    }
+
+    /**
+     * Loads an image (from the camera or the Photo Picker) as a bounded bitmap, max 1024px,
+     * so large photos can't run us out of memory. Glide also applies EXIF rotation.
+     */
+    private void loadPreviewBitmap(Uri imageUri) {
+        Glide.with(AddEditMoodNote.this)
+            .asBitmap()
+            .load(imageUri)
+            .apply(new RequestOptions()
+                .diskCacheStrategy(DiskCacheStrategy.NONE)
+                .skipMemoryCache(true)
+                .fitCenter()
+                .override(1024, 1024))
+            .into(new CustomTarget<Bitmap>() {
+                @Override
+                public void onResourceReady(@NonNull Bitmap resource, @Nullable Transition<? super Bitmap> transition) {
+                    imagePreviewBitmap = resource;
+                    imagePreview.setImageBitmap(resource);
+                }
+
+                @Override
+                public void onLoadCleared(@Nullable Drawable placeholder) {
+                    // Nothing to release: we keep our own reference until save.
+                }
+
+                @Override
+                public void onLoadFailed(@Nullable Drawable errorDrawable) {
+                    showToast("Couldn't load that image");
+                }
+            });
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (pendingPhotoUri != null) {
+            outState.putParcelable(STATE_PENDING_PHOTO_URI, pendingPhotoUri);
+        }
     }
 
     /**
@@ -794,13 +808,21 @@ public class AddEditMoodNote extends AppCompatActivity {
      * Opens the device's camera to take a photo.
      */
     private void openCamera() {
-        Intent takePictureIntent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
         // resolveActivity() returns null on Android 11+ without a <queries> entry, which made
         // this button always say "No camera app". Just launch and handle the no-camera case.
         try {
-            takePictureLauncher.launch(takePictureIntent);
+            File dir = new File(getCacheDir(), "camera");
+            if (!dir.exists() && !dir.mkdirs()) {
+                showToast("Couldn't prepare the camera");
+                return;
+            }
+            File photo = new File(dir, "capture_" + System.currentTimeMillis() + ".jpg");
+            pendingPhotoUri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", photo);
+            takePictureLauncher.launch(pendingPhotoUri);
         } catch (ActivityNotFoundException e) {
             showToast("No camera app available");
+        } catch (IllegalArgumentException e) {
+            showToast("Couldn't prepare the camera");
         }
     }
 

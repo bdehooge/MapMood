@@ -1,105 +1,110 @@
 package cosc.brocku.mapmood;
 
-// Imports
-import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.ArrayAdapter;
 import android.widget.ImageView;
-import android.widget.ListView;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
+import androidx.recyclerview.widget.DiffUtil;
+import androidx.recyclerview.widget.ListAdapter;
+import androidx.recyclerview.widget.RecyclerView;
 
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.bumptech.glide.request.RequestOptions;
 
 import java.io.File;
-import java.text.Format;
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
+import java.util.Date;
 import java.util.Locale;
+import java.util.Objects;
 
 /**
- * A custom {@link ArrayAdapter} for displaying {@link MoodNote} objects in a {@link ListView}.
- * This adapter inflates a custom layout for each list item and populates it with data from a {@link MoodNote}.
- * It handles the display of the mood note's image, title, and formatted date.
+ * RecyclerView adapter that shows each {@link MoodNote} with its thumbnail, title and date.
+ * Uses {@link DiffUtil} so refreshes only redraw rows that changed.
  */
-public class NoteViewAdapter extends ArrayAdapter<MoodNote> {
+public class NoteViewAdapter extends ListAdapter<MoodNote, NoteViewAdapter.NoteViewHolder> {
 
-    /**
-     * Constructs a new {@code NoteViewAdapter}.
-     *
-     * @param context   The current context. Used to inflate the layout file.
-     * @param moodNotes The list of {@link MoodNote} objects to display.
-     */
-    public NoteViewAdapter(@NonNull Context context, ArrayList<MoodNote> moodNotes) {
-        super(context, 0, moodNotes);
+    /** Called when a row is tapped. */
+    public interface OnNoteClickListener {
+        void onNoteClick(MoodNote note);
+    }
+
+    private static final RequestOptions THUMBNAIL_OPTIONS = new RequestOptions()
+            .placeholder(R.drawable.default_image_preview)
+            .error(R.drawable.default_image_preview)
+            .diskCacheStrategy(DiskCacheStrategy.ALL)
+            .centerCrop()
+            .override(150, 150);
+
+    static final DiffUtil.ItemCallback<MoodNote> DIFF = new DiffUtil.ItemCallback<MoodNote>() {
+        @Override
+        public boolean areItemsTheSame(@NonNull MoodNote oldItem, @NonNull MoodNote newItem) {
+            return oldItem.getId() == newItem.getId();
+        }
+
+        @Override
+        public boolean areContentsTheSame(@NonNull MoodNote oldItem, @NonNull MoodNote newItem) {
+            return Objects.equals(oldItem.getTitle(), newItem.getTitle())
+                    && Objects.equals(oldItem.getContent(), newItem.getContent())
+                    && Objects.equals(oldItem.getDate(), newItem.getDate())
+                    && Objects.equals(oldItem.getPathToImage(), newItem.getPathToImage());
+        }
+    };
+
+    private final OnNoteClickListener clickListener;
+
+    public NoteViewAdapter(@NonNull OnNoteClickListener clickListener) {
+        super(DIFF);
+        this.clickListener = clickListener;
     }
 
     /**
-     * Provides a view for an AdapterView (ListView).
-     * This method is called for each item in the data set.
-     *
-     * @param position    The position of the item within the adapter's data set.
-     * @param convertView The old view to reuse, if possible. May be {@code null}.
-     * @param parent      The parent that this view will eventually be attached to.
-     * @return A {@link View} corresponding to the data at the specified position.
+     * Formats a note date for the list, tolerating notes saved without one.
      */
+    static String formatDate(Date date) {
+        if (date == null) {
+            return "";
+        }
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(date);
+    }
+
     @NonNull
     @Override
-    public View getView(int position, @Nullable View convertView, @NonNull ViewGroup parent) {
+    public NoteViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+        View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.custom_list_view, parent, false);
+        return new NoteViewHolder(view);
+    }
 
-        // Inflate the view if it's not already inflated
-        View currentItemView = convertView;
-        if (currentItemView == null) {
-            currentItemView = LayoutInflater.from(getContext()).inflate(R.layout.custom_list_view, parent, false);
-        }
-
-        // Get the current MoodNote
+    @Override
+    public void onBindViewHolder(@NonNull NoteViewHolder holder, int position) {
         MoodNote note = getItem(position);
+        holder.title.setText(note.getTitle());
+        holder.date.setText(formatDate(note.getDate()));
 
-        if (note != null) {
-            // Set up ImageView for the MoodNote's image
-            ImageView noteImage = currentItemView.findViewById(R.id.pic);
-            
-            // Configure Glide request options
-            RequestOptions requestOptions = new RequestOptions()
-                .placeholder(R.drawable.default_image_preview)
-                .error(R.drawable.default_image_preview)
-                .diskCacheStrategy(DiskCacheStrategy.ALL)
-                .centerCrop()
-                .override(150, 150);
-            
-            // Load image with Glide
-            if (note.getPathToImage() != null && !note.getPathToImage().isEmpty()) {
-                Glide.with(getContext())
-                    .load(new File(note.getPathToImage()))
-                    .apply(requestOptions)
-                    .into(noteImage);
-            } else {
-                // Load default image when path is null or empty
-                Glide.with(getContext())
-                    .load(R.drawable.default_image_preview)
-                    .apply(requestOptions)
-                    .into(noteImage);
-            }
-
-            // Set the title of the MoodNote
-            TextView nameView = currentItemView.findViewById(R.id.name);
-            nameView.setText(note.getTitle());
-
-            // Set the formatted date of the MoodNote
-            TextView dateView = currentItemView.findViewById(R.id.date);
-            Format formatter = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault());
-            String formattedDate = formatter.format(note.getDate());
-            dateView.setText(formattedDate);
+        String path = note.getPathToImage();
+        if (path != null && !path.isEmpty()) {
+            Glide.with(holder.image).load(new File(path)).apply(THUMBNAIL_OPTIONS).into(holder.image);
+        } else {
+            Glide.with(holder.image).clear(holder.image);
+            holder.image.setImageResource(R.drawable.default_image_preview);
         }
 
-        // Return the fully populated view for the list item
-        return currentItemView;
+        holder.itemView.setOnClickListener(v -> clickListener.onNoteClick(note));
+    }
+
+    static class NoteViewHolder extends RecyclerView.ViewHolder {
+        final ImageView image;
+        final TextView title;
+        final TextView date;
+
+        NoteViewHolder(@NonNull View itemView) {
+            super(itemView);
+            image = itemView.findViewById(R.id.pic);
+            title = itemView.findViewById(R.id.name);
+            date = itemView.findViewById(R.id.date);
+        }
     }
 }
