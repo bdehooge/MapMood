@@ -46,6 +46,11 @@ android {
     testOptions {
         unitTests.returnDefaultValues = true
     }
+
+    lint {
+        // Plain-text report so CI logs show the findings.
+        textReport = true
+    }
 }
 
 // Room schema export + show deprecation/unchecked warnings.

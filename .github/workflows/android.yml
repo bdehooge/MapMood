@@ -35,8 +35,9 @@ jobs:
         run: ./gradlew --stacktrace assembleDebug testDebugUnitTest
 
       - name: Lint (report only for now)
-        run: ./gradlew lintDebug
-        continue-on-error: true
+        run: |
+          ./gradlew lintDebug || true
+          cat app/build/reports/lint-results-debug.txt || true
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
