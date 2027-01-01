@@ -40,6 +40,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
+import androidx.core.os.BundleCompat;
 
 import com.bumptech.glide.Glide;
 import com.bumptech.glide.load.engine.DiskCacheStrategy;
@@ -179,7 +180,7 @@ public class AddEditMoodNote extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         if (savedInstanceState != null) {
             // The system may kill us while the camera app is open; remember where the photo goes.
-            pendingPhotoUri = savedInstanceState.getParcelable(STATE_PENDING_PHOTO_URI);
+            pendingPhotoUri = BundleCompat.getParcelable(savedInstanceState, STATE_PENDING_PHOTO_URI, Uri.class);
         }
         setContentView(R.layout.activity_add_edit_mood_note);
 
