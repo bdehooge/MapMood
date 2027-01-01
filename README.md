@@ -58,7 +58,7 @@ MapMood is an Android application that allows users to create mood journal entri
 -   **Image Loading:** Glide
 -   **Threading:** `java.util.concurrent.ExecutorService` and `android.os.Handler` for background operations
 -   **Activity Results:** AndroidX Activity Result API (`ActivityResultLauncher`)
--   **Build System:** Gradle 9.6 (wrapper) with Android Gradle Plugin 9.5, JDK 17+, compileSdk/targetSdk 36
+-   **Build System:** Gradle 9.6 (wrapper) with Android Gradle Plugin 9.5, JDK 17+, compileSdk 37, targetSdk 36
 -   **CI:** GitHub Actions builds the debug APK and runs unit tests on every pull request (`.github/workflows/android.yml`)
 -   **Dependency Management:** Gradle Versions Catalog (`libs.versions.toml`)
 

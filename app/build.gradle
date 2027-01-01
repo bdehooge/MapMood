@@ -13,7 +13,7 @@ def mapsApiKey = localProperties.getProperty('MAPS_API_KEY') ?: (System.getenv('
 
 android {
     namespace = 'cosc.brocku.mapmood'
-    compileSdk = 36
+    compileSdk = 37
 
     defaultConfig {
         applicationId = "cosc.brocku.mapmood"
