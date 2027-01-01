@@ -10,19 +10,15 @@ import android.content.Intent;
 import android.content.ActivityNotFoundException;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
-import android.graphics.Matrix;
 import android.graphics.drawable.Drawable;
 import android.location.Location;
 import android.location.LocationListener;
 import android.location.LocationManager;
-import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.Menu;
 import android.view.MenuItem;
@@ -52,7 +48,6 @@ import com.google.android.material.snackbar.Snackbar;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.Date;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -183,6 +178,7 @@ public class AddEditMoodNote extends AppCompatActivity {
             pendingPhotoUri = BundleCompat.getParcelable(savedInstanceState, STATE_PENDING_PHOTO_URI, Uri.class);
         }
         setContentView(R.layout.activity_add_edit_mood_note);
+        SystemBarInsets.apply(this);
 
         // Initialize ExecutorService and Handler
         executorService = Executors.newSingleThreadExecutor();

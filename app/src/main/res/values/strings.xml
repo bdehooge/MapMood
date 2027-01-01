@@ -5,7 +5,6 @@
     <string name="add_mood_note_button">Add</string>
     <string name="save_mood_note_button">Save</string>
     <string name="title_hint">Title</string>
-    <string name="hello_blank_fragment">Hello blank fragment</string>
     <string name="title">Title</string>
     <string name="enter_title">Enter title</string>
     <string name="content">Content</string>
@@ -26,4 +25,10 @@
     <string name="no_moodnotes_yet">No MoodNotes yet.\nTap the map to add one.</string>
     <string name="delete_all_moodnotes">Delete All MoodNotes</string>
     <string name="delete_this_moodnote">Delete This MoodNote</string>
+    <string name="mood_label">What\'s the mood?</string>
+    <string name="why_label">Why?</string>
+    <string name="image_label">What\'s it look like?</string>
+    <string name="tab_map">Map</string>
+    <string name="tab_moods">Moods</string>
+    <string name="moodnote_image">MoodNote image</string>
 </resources>

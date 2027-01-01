@@ -40,6 +40,7 @@ public class SplashActivity extends AppCompatActivity {
 
         // Set the layout for the splash screen
         setContentView(R.layout.activity_splash);
+        SystemBarInsets.apply(this);
 
         // Delay the splash screen for a specified duration before navigating to MainActivity
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
