@@ -885,6 +885,16 @@ public class AddEditMoodNote extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (isFinishing()) {
+            // Full-size camera captures are only needed until the resized copy is saved.
+            File[] captures = new File(getCacheDir(), "camera").listFiles();
+            if (captures != null) {
+                for (File capture : captures) {
+                    //noinspection ResultOfMethodCallIgnored
+                    capture.delete();
+                }
+            }
+        }
         // Shutdown the executor service to prevent memory leaks
         if (executorService != null && !executorService.isShutdown()) {
             executorService.shutdown();

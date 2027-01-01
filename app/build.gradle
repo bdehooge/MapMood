@@ -76,6 +76,7 @@ dependencies {
     annotationProcessor libs.room.compiler
 
     implementation libs.glide
+    implementation libs.splashscreen
 
     testImplementation libs.junit
     androidTestImplementation libs.ext.junit

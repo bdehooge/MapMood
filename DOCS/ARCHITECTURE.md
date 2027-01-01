@@ -27,7 +27,7 @@ This document provides a comprehensive overview of the MapMood application's arc
 - **MoodNoteDao**: Room Data Access Object defining methods for database operations.
 - **MoodNoteDatabase**: Room database instance providing access to DAOs.
 - **NoteViewAdapter**: Custom `ArrayAdapter` to bind `MoodNote` data to the `ListView` in `NoteView`.
-- **SplashActivity**: Initial splash screen displayed on app launch.
+- **Splash screen**: the system splash (AndroidX core-splashscreen) shown while MainActivity starts.
 
 ## 🏗️ Architecture Overview
 
