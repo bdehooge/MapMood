@@ -50,7 +50,7 @@ public abstract class MoodNoteDatabase extends RoomDatabase {
                             context.getApplicationContext(),
                             MoodNoteDatabase.class,
                             DATABASE_NAME)
-                            .fallbackToDestructiveMigration() // Recreate tables if no Migration found
+                            .fallbackToDestructiveMigration(true) // Recreate tables if no Migration found
                             .build();
                 }
             }

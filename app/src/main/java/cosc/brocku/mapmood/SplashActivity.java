@@ -3,6 +3,7 @@ package cosc.brocku.mapmood;
 import android.content.Intent;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Looper;
 
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -41,7 +42,7 @@ public class SplashActivity extends AppCompatActivity {
         setContentView(R.layout.activity_splash);
 
         // Delay the splash screen for a specified duration before navigating to MainActivity
-        new Handler().postDelayed(() -> {
+        new Handler(Looper.getMainLooper()).postDelayed(() -> {
             // Create an intent to start the MainActivity
             Intent intent = new Intent(SplashActivity.this, MainActivity.class);
             startActivity(intent); // Start MainActivity

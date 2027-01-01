@@ -2,4 +2,6 @@
 <resources>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+    <!-- Blue grey 500; used to come from the Places SDK, which the app no longer includes. -->
+    <color name="splash_background">#FF607D8B</color>
 </resources>
